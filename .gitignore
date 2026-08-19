@@ -8,6 +8,8 @@ __pycache__/
 .venv/
 .next/
 out/
+next-env.d.ts
+*.tsbuildinfo
 *.o
 *.a
 .DS_Store

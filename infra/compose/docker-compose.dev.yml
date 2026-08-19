@@ -10,4 +10,4 @@ services:
     command: redis-server --save "" --appendonly no
 
   nats:
-    command: ["--jetstream"]
+    command: ['--jetstream']
