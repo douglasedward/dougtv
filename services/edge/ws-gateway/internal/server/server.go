@@ -26,12 +26,16 @@ func New(cfg config.Config, reg *health.Registry) *http.Server {
 	// Traced application routes. Phase 3 replaces this with the
 	// WebSocket upgrade handler; it exists now to prove the pipeline.
 	app := http.NewServeMux()
-	app.HandleFunc("GET /api/v1/ping", func(w http.ResponseWriter, r *http.Request) {
-		_, span := otel.Tracer("ws-gateway").Start(r.Context(), "ping.handle")
-		defer span.End()
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"pong":true}`))
-	})
+	// Route-tagged so metrics carry http.route. Tagging the template
+	// rather than the path keeps label cardinality bounded once these
+	// routes gain ids.
+	app.Handle("GET /api/v1/ping", telemetry.Route("/api/v1/ping",
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, span := otel.Tracer("ws-gateway").Start(r.Context(), "ping.handle")
+			defer span.End()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"pong":true}`))
+		})))
 	mux.Handle("/api/", Instrumented(app))
 
 	return &http.Server{

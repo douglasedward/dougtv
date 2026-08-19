@@ -195,17 +195,19 @@ Every Go service follows the same shape: `cmd/<name>/main.go` wires telemetry, h
 
 Phases follow the live-stream path, because that is the dependency order. **Every phase exits on a measurement, not a feature** — "chat works" is a feature checkpoint and teaches nothing; "10k connections, p99 published, and a writeup of what broke first" is a learning checkpoint.
 
-| Phase                  | Capability                                           | Exit criterion                                                            |
-| ---------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------- |
-| 0 · Foundation         | Cluster, observability, CI, instrumentation template | A Go service deploys via CI and its traces are queryable in Tempo         |
-| 1 · Media pipeline     | RTMP → transcode ladder → HLS → playback             | OBS to browser at three renditions, glass-to-glass latency measured       |
-| 2 · Event spine        | JetStream, envelope, idempotent consumers, DLQ       | Consumer killed mid-stream and replayed with zero duplicate side effects  |
-| 3 · Edge concurrency   | `ws-gateway` + `chat` under real load                | 10k connections sustained, p99 published, postmortem of the first failure |
-| 4 · Realtime analytics | Events → ClickHouse → live dashboards                | Sub-second viewer graph while 10k simulated viewers drive it              |
+| Phase                  | Capability                                           | Exit criterion                                                            | Status  |
+| ---------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------- | ------- |
+| 0 · Foundation         | Cluster, observability, CI, instrumentation template | A Go service deploys via CI and its traces are queryable in Tempo         | ✅ Done |
+| 1 · Media pipeline     | RTMP → transcode ladder → HLS → playback             | OBS to browser at three renditions, glass-to-glass latency measured       | ⬜ Next |
+| 2 · Event spine        | JetStream, envelope, idempotent consumers, DLQ       | Consumer killed mid-stream and replayed with zero duplicate side effects  | ⬜      |
+| 3 · Edge concurrency   | `ws-gateway` + `chat` under real load                | 10k connections sustained, p99 published, postmortem of the first failure | ⬜      |
+| 4 · Realtime analytics | Events → ClickHouse → live dashboards                | Sub-second viewer graph while 10k simulated viewers drive it              | ⬜      |
 
 Each phase closes with a deliberate chaos exercise — kill a pod mid-load, partition NATS, hang moderation — and ships a Grafana dashboard as an artifact.
 
-**Current status: architecture designed and approved, Phase 0 planned, implementation not started.** The working tree is still the initial scaffold, so services marked Phase 1–4 above do not exist yet; each is created in the phase that builds it. See [CLAUDE.md](CLAUDE.md) for what does and does not currently run.
+**Current status: Phase 0 complete.** The deploy-and-observe loop works end to end — `make cluster-up && make observability && make deploy && make smoke` takes a bare machine to a k3d cluster serving an instrumented Go service whose traces are queryable in Tempo, asserted automatically rather than eyeballed.
+
+What exists today is `services/control` (the ten-module NestJS app), `services/edge/ws-gateway` (the Go pilot service and the instrumentation template every later Go service is generated from), the shared `packages/go` libraries, and the protobuf contracts. Services marked Phase 1–4 above deliberately **do not exist yet** — each is created in the phase that builds it, because empty scaffolds teach nothing and read as unapplied judgment.
 
 ---
 
@@ -213,26 +215,42 @@ Each phase closes with a deliberate chaos exercise — kill a pod mid-load, part
 
 - [Architecture spec](docs/superpowers/specs/2026-08-06-dougtv-architecture-reframe-design.md) — the full design: topology, contracts, data ownership, observability, error handling, testing
 - [Phase 0 plan](docs/superpowers/plans/2026-08-06-phase-0-foundation.md) — 16 TDD tasks
+- [ADR-0001](docs/adr/0001-architecture-reframe.md) — why 22 services became 7, and the criteria for splitting one back out
 - [CLAUDE.md](CLAUDE.md) — repository conventions and current-state guidance
 
 ## Running it
 
+Prerequisites: Docker, Go 1.26, Node 22, pnpm 9, and `brew install k3d kubectl helm bufbuild/buf/buf`. On macOS the Docker daemon can come from Colima — `colima start --cpu 4 --memory 6`; the observability stack needs roughly 3 GB inside the VM.
+
 ```bash
 pnpm install
-
-# Local dependencies: Postgres, Redis, NATS, ClickHouse, Meilisearch
-docker compose -f infra/compose/docker-compose.infra.yml \
-               -f infra/compose/docker-compose.dev.yml up
+cp .env.example .env
 ```
 
-From Phase 0 onward, `make` is the entry point:
+`make` is the entry point:
 
 ```bash
 make test           # go test -race + pnpm test
+make lint           # pnpm lint + go vet
 make cluster-up     # local k3d cluster (k3s in Docker — k3s has no macOS build)
 make observability  # OTel Collector, Tempo, Loki, Prometheus, Grafana
-make deploy         # build, import and deploy
-make smoke          # assert traces reach Tempo
+make deploy         # build, import and deploy ws-gateway
+make smoke          # assert traces reach Tempo — the Phase 0 exit criterion
+make cluster-down
+```
+
+Grafana — dashboards, and Explore → Tempo to open a trace:
+
+```bash
+kubectl -n observability port-forward svc/kube-prometheus-stack-grafana 3001:80
+# http://localhost:3001 — admin / dougtv
+```
+
+Local dependencies for Phase 1 onward (Postgres, Redis, NATS, ClickHouse, Meilisearch):
+
+```bash
+docker compose -f infra/compose/docker-compose.infra.yml \
+               -f infra/compose/docker-compose.dev.yml up
 ```
 
 ## Stack

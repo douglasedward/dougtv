@@ -2,30 +2,30 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Read this first: the repo does not match its own design docs yet
+## Read this first
 
 `dougtv` is a live-streaming platform built as a **learning vehicle and portfolio piece** — no real users, ~50 hrs/week, depth prioritised over breadth. That goal drives every architectural decision here; optimising for shipping speed or operational simplicity will produce the wrong advice.
 
-The working tree is still the **original scaffold**: 22 hello-world services, 3 frontends, Docker Swarm. An architecture reframe has been designed and approved but **not implemented**. Two documents are authoritative and supersede anything the code implies:
+**Phase 0 is complete** (as of 2026-08-19). The 22-service scaffold is gone. What exists: `services/control` (one NestJS app, ten modules), `services/edge/ws-gateway` (Go, the instrumentation template), `packages/go/{telemetry,health,shutdown}`, `packages/proto`, a k3d cluster definition with k8s manifests, a Helm-installed observability stack, and GitHub Actions CI. `make smoke` asserts the Phase 0 exit criterion: a ws-gateway trace is queryable in Tempo.
+
+Two documents are authoritative for _intent_:
 
 - `docs/superpowers/specs/2026-08-06-dougtv-architecture-reframe-design.md` — target architecture
-- `docs/superpowers/plans/2026-08-06-phase-0-foundation.md` — 16-task plan to get there
+- `docs/superpowers/plans/2026-08-06-phase-0-foundation.md` — the 16-task plan that has now run
 
-**Before proposing changes, check which world you're in.** If Phase 0 hasn't run (`services/control/identity/` still exists → it hasn't), the code is scheduled for deletion and there is little point improving it.
+Note the plan's checkboxes were never ticked during execution, so it does not record progress — trust the filesystem over the checkboxes. Phase 1 needs its own plan written before it starts.
 
-## Do not "fix" these — they are known and scheduled
+## The scaffold's nine defects are all closed
 
-The scaffold has nine catalogued defects, all addressed in Phase 0 (plan §7). Do not spend time diagnosing them:
+All nine catalogued defects were fixed during Phase 0. Do not re-diagnose them; the interesting part is the shape of the fixes, several of which are load-bearing and easy to undo by accident:
 
-1. Go Dockerfiles `COPY go.mod go.sum` — there is no `go.sum` (no Go deps exist yet)
-2. NestJS Dockerfiles copy only the service's `node_modules`, which under pnpm is symlinks into a root store that is never copied → images fail at runtime
-3. `infra/compose/docker-compose.yml` declares `condition: service_healthy` for services whose healthchecks live in a different file → compose rejects it
-4. Twelve packages declare `"lint": "eslint src"` with no eslint dependency and no config anywhere
-5. No `.dockerignore`, so `COPY . .` ships `node_modules` into every build context
-6. Tailwind in `apps/web` has a config but no `postcss.config`, no `globals.css`, no import → emits nothing
-7. `packages/proto/buf.gen.yaml` names a plugin that does not exist (`buf.build/protocolbuffers/ts`; the real one is `bufbuild/es`), and there is no `buf.yaml`
-8. NestJS services declare `"test": "jest"` with no jest config
-9. No README, CI, migrations, `.env.example`, or health endpoints
+- **`USER` in a Go image must be numeric** (`65532:65532`, not `nonroot:nonroot`). With `runAsNonRoot: true` the kubelet has to verify the user is not root and cannot resolve a name from the image's `/etc/passwd`. Changing it back makes every pod fail with `CreateContainerConfigError`.
+- **`control`'s image is built with `pnpm deploy`**, which writes a self-contained tree. Copying the service's own `node_modules` ships symlinks into a store the image never receives. Note `--legacy` is a pnpm 10 flag and is rejected by the pinned pnpm 9.15.0.
+- **The OTel Collector chart creates no Service in `mode: daemonset`** unless `service.enabled: true` is set, so exporters resolve to nothing without it.
+- **Tempo's query API is on 3200.** 3100 is Loki's port.
+- **`make deploy` force-restarts the deployment** because the image tag never changes, so `kubectl apply` alone is a no-op and pods keep serving the previous binary.
+
+Still genuinely absent, deferred by the plan: database migrations (Phase 1, when schema exists) and the services listed in the phase table below.
 
 ## Architecture decisions and why they hold
 
@@ -54,32 +54,29 @@ These were argued through deliberately. Reversing one needs a reason, not a pref
 - **Phase exit criteria are measurements, not features.** "Chat works" is not a checkpoint; "10k connections, p99 published, postmortem of the first failure" is.
 - Conventional Commits. Commit after each plan task.
 
+## Known-open design gaps (Phase 0 left these; both touch the Go template)
+
+Neither blocks Phase 0's exit criterion, and both are worth fixing before Phase 3 puts 10k connections through this path.
+
+1. **No drain delay between SIGTERM and closing the listener.** `main.go` calls `srv.Shutdown` the moment the signal arrives, so there is a window where kube-proxy still routes to a pod that has stopped accepting. The usual cover is a `sleep 5` preStop hook, which distroless cannot run, and the `httpGet` hook that replaced it returns immediately. The real fix belongs in the app: on SIGTERM, fail `/readyz` first, wait for endpoint removal to propagate, _then_ shut the server down. That also makes the behaviour portable off Kubernetes.
+
+2. **A telemetry-export failure makes the process exit non-zero.** The shutdown sequence joins every hook's error, so when the OTel Collector is unreachable the exporter blocks for its timeout and the pod exits 1 having otherwise drained perfectly. Telemetry is not a critical dependency and should fail open on the way out, consistent with the per-dependency failure-direction rule above. Reproduce by deleting the `observability` namespace and rolling a pod.
+
 ## Phases
 
 Work follows the live-stream path. Each phase gets its own implementation plan written just before it starts.
 
-| Phase | Scope                                                   | Exit criterion                                           |
-| ----- | ------------------------------------------------------- | -------------------------------------------------------- |
-| 0     | Topology collapse, defect fixes, k3d, observability, CI | Go service deploys via CI, traces queryable in Tempo     |
-| 1     | RTMP ingest → transcode ladder → HLS → player           | OBS to browser at three renditions, latency measured     |
-| 2     | NATS JetStream spine, envelope, idempotent consumers    | Consumer killed and replayed with zero duplicate effects |
-| 3     | `ws-gateway` + `chat` under load; moderation hop        | 10k connections, published p99, degradation postmortem   |
-| 4     | Events → ClickHouse → live dashboard                    | Sub-second viewer graph under 10k simulated viewers      |
+| Phase | Scope                                                   | Exit criterion                                           | Status  |
+| ----- | ------------------------------------------------------- | -------------------------------------------------------- | ------- |
+| 0     | Topology collapse, defect fixes, k3d, observability, CI | Go service deploys via CI, traces queryable in Tempo     | ✅ Done |
+| 1     | RTMP ingest → transcode ladder → HLS → player           | OBS to browser at three renditions, latency measured     | ⬜ Next |
+| 2     | NATS JetStream spine, envelope, idempotent consumers    | Consumer killed and replayed with zero duplicate effects | ⬜      |
+| 3     | `ws-gateway` + `chat` under load; moderation hop        | 10k connections, published p99, degradation postmortem   | ⬜      |
+| 4     | Events → ClickHouse → live dashboard                    | Sub-second viewer graph under 10k simulated viewers      | ⬜      |
 
 ## Commands
 
-**Most of these do not work yet** — making them work is Phase 0. Current state noted per command.
-
-```bash
-pnpm install                  # works
-pnpm build                    # works (Next.js apps only)
-pnpm test                     # FAILS — no jest config in any service
-pnpm lint                     # FAILS — no eslint dependency or config
-go build ./...                # works (trivially — 8 hello-world files)
-go test ./...                 # no test files exist
-```
-
-After Phase 0, the `Makefile` is the entry point:
+The `Makefile` is the entry point; all of these work.
 
 ```bash
 make test                     # go test -race + pnpm test
@@ -90,6 +87,8 @@ make deploy                   # build, import, deploy ws-gateway
 make smoke                    # assert traces reach Tempo — the Phase 0 exit criterion
 make cluster-down
 ```
+
+`make` deliberately excludes `node_modules` from the Go package list: a vendored Go package with no `go.mod` gets absorbed into this module and would otherwise be built, vetted and tested. Use the same `go list ./... | grep -v /node_modules/` guard in any new target.
 
 Running a single test:
 
@@ -107,6 +106,11 @@ docker compose -f infra/compose/docker-compose.infra.yml \
 
 Note `infra/compose/docker-compose.yml` (the production-like stack) is broken and slated for deletion — use the two files above, not that one.
 
-## Executing the Phase 0 plan
+## Phase 0 is done; what it left behind
 
-The plan is written for task-by-task execution with review between tasks — see its header. Each task ends with an independently testable deliverable and a commit. Two tasks deviate from the spec and say so inline: Task 1 deletes five services rather than stubbing them, and Task 12 uses k3d rather than k3s.
+The plan deviated from the spec in two places and said so inline: Task 1 deleted five services rather than stubbing them, and Task 12 used k3d rather than k3s. Both stand.
+
+Two things the plan asserted that turned out not to work, and were corrected — do not reintroduce either:
+
+- **`kubectl logs --previous` cannot prove a graceful drain after a rollout.** It reads the previous _container_ of a pod that still exists; a rollout deletes the old pods outright and their logs go with them. To assert draining, stream a pod's logs to a file, delete that pod, then grep for `stopped cleanly`. `.github/workflows/deploy-smoke.yml` does it this way.
+- **An `httpGet` preStop hook does not delay anything.** It returns in milliseconds, so it is not a substitute for the `sleep 5` used to cover endpoint-removal propagation — and distroless has no shell to run `sleep` with. See the open issue below.

@@ -57,3 +57,20 @@ func TestMiddlewareContinuesIncomingTrace(t *testing.T) {
 		t.Errorf("trace ID = %q, want %q (incoming trace was not continued)", gotTraceID, wantTraceID)
 	}
 }
+
+func TestRoutePreservesHandlerBehaviour(t *testing.T) {
+	h := Route("/api/v1/ping", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+		_, _ = w.Write([]byte("brewing"))
+	}))
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/ping", nil))
+
+	if rec.Code != http.StatusTeapot {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusTeapot)
+	}
+	if got := rec.Body.String(); got != "brewing" {
+		t.Errorf("body = %q, want %q", got, "brewing")
+	}
+}

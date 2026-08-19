@@ -1,0 +1,80 @@
+name: Deploy Smoke
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Ephemeral k3d — deploy and assert traces
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install k3d, kubectl and helm
+        run: |
+          curl -sfL https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | bash
+          curl -sfLO "https://dl.k8s.io/release/$(curl -sfL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          sudo install -m 0755 kubectl /usr/local/bin/kubectl
+          curl -sfL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+      - name: Create the cluster
+        run: |
+          # One agent instead of two: the runner has limited memory and
+          # the smoke test does not need scheduling spread.
+          k3d cluster create dougtv \
+            --agents 1 \
+            --registry-create dougtv-registry:0.0.0.0:5001 \
+            --wait --timeout 300s
+          kubectl get nodes
+
+      - name: Build and import the ws-gateway image
+        run: |
+          docker build -f services/edge/ws-gateway/Dockerfile -t k3d-dougtv-registry:5000/ws-gateway:dev .
+          k3d image import k3d-dougtv-registry:5000/ws-gateway:dev -c dougtv
+
+      - name: Install the observability stack
+        run: ./infra/observability/install.sh
+
+      - name: Deploy ws-gateway
+        run: |
+          kubectl apply -k infra/k8s/services/ws-gateway
+          kubectl -n dougtv rollout status deploy/ws-gateway --timeout=180s
+
+      - name: Assert the trace pipeline works
+        run: ./infra/observability/smoke-trace.sh
+
+      - name: Assert graceful drain on pod deletion
+        run: |
+          POD=$(kubectl -n dougtv get pods -l app.kubernetes.io/name=ws-gateway \
+                  -o jsonpath='{.items[0].metadata.name}')
+          # Stream this pod's logs, then delete it. `logs --previous` reads a
+          # restarted container of a pod that still exists, but a rollout
+          # deletes old pods outright and their logs go with them — so the
+          # drain has to be captured live.
+          kubectl -n dougtv logs -f "$POD" > drain.log 2>&1 &
+          LOGPID=$!
+          sleep 2
+          kubectl -n dougtv delete pod "$POD" --wait=true
+          wait $LOGPID || true
+          cat drain.log
+          if grep -q 'stopped cleanly' drain.log; then
+            echo "PASS: $POD drained gracefully"
+          else
+            echo "::error::No 'stopped cleanly' log — the pod was killed rather than drained"
+            exit 1
+          fi
+
+      - name: Dump diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -A
+          kubectl -n dougtv describe pods
+          kubectl -n dougtv logs -l app.kubernetes.io/name=ws-gateway --tail=200 --prefix || true
+          kubectl -n observability logs -l app.kubernetes.io/name=opentelemetry-collector --tail=200 --prefix || true
