@@ -54,13 +54,17 @@ These were argued through deliberately. Reversing one needs a reason, not a pref
 - **Phase exit criteria are measurements, not features.** "Chat works" is not a checkpoint; "10k connections, p99 published, postmortem of the first failure" is.
 - Conventional Commits. Commit after each plan task.
 
-## Known-open design gaps (Phase 0 left these; both touch the Go template)
+## The shutdown sequence is load-bearing — do not simplify it
 
-Neither blocks Phase 0's exit criterion, and both are worth fixing before Phase 3 puts 10k connections through this path.
+On SIGTERM, `main.go` does this in order, and each step exists for a reason:
 
-1. **No drain delay between SIGTERM and closing the listener.** `main.go` calls `srv.Shutdown` the moment the signal arrives, so there is a window where kube-proxy still routes to a pod that has stopped accepting. The usual cover is a `sleep 5` preStop hook, which distroless cannot run, and the `httpGet` hook that replaced it returns immediately. The real fix belongs in the app: on SIGTERM, fail `/readyz` first, wait for endpoint removal to propagate, _then_ shut the server down. That also makes the behaviour portable off Kubernetes.
+1. **`reg.BeginDraining()`** — `/readyz` starts returning 503 `{"status":"draining"}`. `/healthz` deliberately keeps returning 200: a draining pod is shutting down on purpose, not wedged, and failing liveness would have the kubelet restart it mid-drain.
+2. **Wait `DRAIN_DELAY` (default 5s), still serving.** Kubernetes only removes a pod from Service endpoints after a readiness probe fails, and that removal takes time to reach every kube-proxy. Close the listener first and requests keep arriving at a dead socket. The process holds this window itself rather than using a preStop hook, because distroless has no shell for `sleep` and an `httpGet` hook returns immediately.
+3. **`teardown.Execute`** — hooks run in reverse registration order, so the HTTP server drains before telemetry is torn down and final spans still have somewhere to go.
 
-2. **A telemetry-export failure makes the process exit non-zero.** The shutdown sequence joins every hook's error, so when the OTel Collector is unreachable the exporter blocks for its timeout and the pod exits 1 having otherwise drained perfectly. Telemetry is not a critical dependency and should fail open on the way out, consistent with the per-dependency failure-direction rule above. Reproduce by deleting the `observability` namespace and rolling a pod.
+`DRAIN_DELAY` is spent _inside_ `SHUTDOWN_TIMEOUT` (the teardown sequence gets `SHUTDOWN_TIMEOUT - DRAIN_DELAY`), so `SHUTDOWN_TIMEOUT` stays the single number that must sit below the pod's `terminationGracePeriodSeconds`. Config rejects `DRAIN_DELAY >= SHUTDOWN_TIMEOUT`.
+
+**Telemetry is registered with `AddNonCritical`.** An unreachable collector makes the exporter error on flush, and a service that drained every connection correctly must not exit non-zero because its traces had nowhere to go — telemetry fails open on the way out, consistent with the per-dependency failure-direction rule above. Anything owning user-visible state uses `Add`, whose failure does fail the sequence.
 
 ## Phases
 
@@ -115,4 +119,4 @@ The plan deviated from the spec in two places and said so inline: Task 1 deleted
 Two things the plan asserted that turned out not to work, and were corrected — do not reintroduce either:
 
 - **`kubectl logs --previous` cannot prove a graceful drain after a rollout.** It reads the previous _container_ of a pod that still exists; a rollout deletes the old pods outright and their logs go with them. To assert draining, stream a pod's logs to a file, delete that pod, then grep for `stopped cleanly`. `.github/workflows/deploy-smoke.yml` does it this way.
-- **An `httpGet` preStop hook does not delay anything.** It returns in milliseconds, so it is not a substitute for the `sleep 5` used to cover endpoint-removal propagation — and distroless has no shell to run `sleep` with. See the open issue below.
+- **An `httpGet` preStop hook does not delay anything.** It returns in milliseconds, so it is not a substitute for the `sleep 5` used to cover endpoint-removal propagation — and distroless has no shell to run `sleep` with. The deployment therefore has no preStop hook at all; the process owns its drain window. See the shutdown section above.

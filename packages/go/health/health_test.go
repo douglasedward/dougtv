@@ -107,3 +107,40 @@ func TestReadinessCheckTimeout(t *testing.T) {
 		t.Errorf("readiness took %v; the timeout was not enforced", elapsed)
 	}
 }
+
+func TestReadinessFailsOnceDraining(t *testing.T) {
+	r := New()
+	// A dependency check that would otherwise report healthy, to prove
+	// draining wins regardless of check results.
+	r.Register("always-ok", func(context.Context) error { return nil })
+
+	r.BeginDraining()
+
+	rec := httptest.NewRecorder()
+	r.ReadinessHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", rec.Code)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body is not JSON: %v", err)
+	}
+	if body["status"] != "draining" {
+		t.Errorf("status field = %v, want \"draining\"", body["status"])
+	}
+}
+
+func TestLivenessStaysOKWhileDraining(t *testing.T) {
+	// A draining pod is not a wedged pod. If liveness failed here the
+	// kubelet would restart a process that is deliberately shutting down.
+	r := New()
+	r.BeginDraining()
+
+	rec := httptest.NewRecorder()
+	LivenessHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200", rec.Code)
+	}
+}

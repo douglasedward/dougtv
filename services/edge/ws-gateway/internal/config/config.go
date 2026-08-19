@@ -17,6 +17,11 @@ type Config struct {
 	// terminationGracePeriodSeconds.
 	ShutdownTimeout time.Duration
 
+	// DrainDelay is how long the process keeps serving after readiness
+	// starts failing, giving Kubernetes time to remove it from Service
+	// endpoints before the listener closes. Spent inside ShutdownTimeout.
+	DrainDelay time.Duration
+
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
 }
@@ -45,11 +50,25 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	drainDelay, err := durationOr("DRAIN_DELAY", 5*time.Second)
+	if err != nil {
+		return Config{}, err
+	}
+	if drainDelay < 0 {
+		return Config{}, fmt.Errorf("config: DRAIN_DELAY must not be negative, got %s", drainDelay)
+	}
+	if drainDelay >= shutdownTimeout {
+		return Config{}, fmt.Errorf(
+			"config: DRAIN_DELAY (%s) must be below SHUTDOWN_TIMEOUT (%s), or the listener never closes before the deadline",
+			drainDelay, shutdownTimeout)
+	}
+
 	return Config{
 		Port:            port,
 		ShutdownTimeout: shutdownTimeout,
 		ReadTimeout:     readTimeout,
 		WriteTimeout:    writeTimeout,
+		DrainDelay:      drainDelay,
 	}, nil
 }
 

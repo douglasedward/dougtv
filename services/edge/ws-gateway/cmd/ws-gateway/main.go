@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/douglasedward/dougtv/packages/go/health"
 	"github.com/douglasedward/dougtv/packages/go/shutdown"
@@ -44,14 +45,19 @@ func run() error {
 	ctx, stop := shutdown.WaitForSignal(context.Background())
 	defer stop()
 
-	teardown := shutdown.New(cfg.ShutdownTimeout)
+	// The drain delay is spent inside the shutdown budget, so
+	// SHUTDOWN_TIMEOUT remains the single number that has to stay below
+	// the pod's terminationGracePeriodSeconds.
+	teardown := shutdown.New(cfg.ShutdownTimeout - cfg.DrainDelay)
 
 	// 1. Telemetry first — everything after this is observable.
 	telemetryShutdown, err := telemetry.Init(ctx, telemetry.FromEnv(serviceName))
 	if err != nil {
 		return err
 	}
-	teardown.Add("telemetry", telemetryShutdown)
+	// Non-critical: an unreachable collector must not make a process that
+	// drained every connection correctly exit non-zero.
+	teardown.AddNonCritical("telemetry", telemetryShutdown)
 
 	// 2. Health registry. Phase 0 has no dependencies to check; Postgres,
 	//    Redis and NATS checks register here as later phases add them.
@@ -77,8 +83,25 @@ func run() error {
 	case <-ctx.Done():
 		// .String() because slog renders a bare Duration as nanoseconds,
 		// which is unreadable in Loki.
-		slog.Info("shutdown signal received, draining", "timeout", cfg.ShutdownTimeout.String())
+		slog.Info("shutdown signal received, draining",
+			"timeout", cfg.ShutdownTimeout.String(),
+			"drain_delay", cfg.DrainDelay.String())
 	}
+
+	// Fail readiness before closing the listener, then wait. Kubernetes
+	// only removes a pod from Service endpoints once a readiness probe
+	// fails, and that removal takes time to reach every kube-proxy. Close
+	// the listener first and requests keep arriving at a dead socket.
+	// The process does this itself rather than relying on a preStop hook,
+	// because distroless has no shell to sleep with and an httpGet hook
+	// returns immediately.
+	reg.BeginDraining()
+	slog.Info("readiness failing, waiting for endpoint removal to propagate",
+		"drain_delay", cfg.DrainDelay.String())
+
+	timer := time.NewTimer(cfg.DrainDelay)
+	defer timer.Stop()
+	<-timer.C
 
 	return teardown.Execute(context.Background())
 }

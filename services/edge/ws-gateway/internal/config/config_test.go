@@ -14,6 +14,7 @@ func TestLoadDefaults(t *testing.T) {
 	want := Config{
 		Port:            8080,
 		ShutdownTimeout: 30 * time.Second,
+		DrainDelay:      5 * time.Second,
 		ReadTimeout:     10 * time.Second,
 		WriteTimeout:    10 * time.Second,
 	}
@@ -53,5 +54,38 @@ func TestLoadRejectsBadDuration(t *testing.T) {
 	t.Setenv("SHUTDOWN_TIMEOUT", "forever")
 	if _, err := Load(); err == nil {
 		t.Error("Load() accepted an unparseable SHUTDOWN_TIMEOUT, want an error")
+	}
+}
+
+func TestDrainDelayDefaultsToFiveSeconds(t *testing.T) {
+	got, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if got.DrainDelay != 5*time.Second {
+		t.Errorf("DrainDelay = %v, want 5s", got.DrainDelay)
+	}
+}
+
+func TestDrainDelayFromEnv(t *testing.T) {
+	t.Setenv("DRAIN_DELAY", "2s")
+
+	got, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if got.DrainDelay != 2*time.Second {
+		t.Errorf("DrainDelay = %v, want 2s", got.DrainDelay)
+	}
+}
+
+func TestLoadRejectsDrainDelayNotBelowShutdownTimeout(t *testing.T) {
+	// The drain delay is spent inside the shutdown budget. If it equals or
+	// exceeds it, the listener never actually closes before the deadline.
+	t.Setenv("SHUTDOWN_TIMEOUT", "5s")
+	t.Setenv("DRAIN_DELAY", "5s")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() error = nil, want an error")
 	}
 }

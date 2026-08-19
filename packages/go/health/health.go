@@ -28,9 +28,10 @@ type response struct {
 
 // Registry holds the readiness checks for one service.
 type Registry struct {
-	mu      sync.RWMutex
-	checks  map[string]Check
-	timeout time.Duration
+	mu       sync.RWMutex
+	checks   map[string]Check
+	timeout  time.Duration
+	draining bool
 }
 
 // New returns an empty Registry.
@@ -49,17 +50,41 @@ func (r *Registry) Register(name string, c Check) {
 	r.checks[name] = c
 }
 
+// BeginDraining makes readiness report 503 from here on, regardless of
+// what the registered checks say.
+//
+// Call it on SIGTERM, before closing the listener. Kubernetes removes the
+// pod from its Service endpoints only after a readiness probe fails, and
+// that removal takes time to propagate to every kube-proxy. Closing the
+// listener first means requests keep arriving at a socket that is already
+// gone. Liveness is deliberately unaffected: a draining pod is shutting
+// down on purpose, not wedged.
+func (r *Registry) BeginDraining() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.draining = true
+}
+
 // ReadinessHandler runs every registered check in parallel under a shared
-// deadline. Any failure yields 503.
+// deadline. Any failure yields 503, as does draining.
 func (r *Registry) ReadinessHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r.mu.RLock()
+		draining := r.draining
 		checks := make(map[string]Check, len(r.checks))
 		for name, c := range r.checks {
 			checks[name] = c
 		}
 		timeout := r.timeout
 		r.mu.RUnlock()
+
+		if draining {
+			writeJSON(w, http.StatusServiceUnavailable, response{
+				Status: "draining",
+				Checks: map[string]string{},
+			})
+			return
+		}
 
 		ctx, cancel := context.WithTimeout(req.Context(), timeout)
 		defer cancel()

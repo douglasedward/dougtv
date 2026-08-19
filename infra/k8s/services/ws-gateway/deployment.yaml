@@ -16,8 +16,11 @@ spec:
       labels:
         app.kubernetes.io/name: ws-gateway
     spec:
-      # Must exceed SHUTDOWN_TIMEOUT (30s) plus the preStop hook, or the
-      # kubelet SIGKILLs the pod while it is still draining.
+      # Must exceed SHUTDOWN_TIMEOUT (30s), which already covers DRAIN_DELAY,
+      # or the kubelet SIGKILLs the pod while it is still draining. There is
+      # deliberately no preStop hook: distroless has no shell to sleep with
+      # and an httpGet hook returns immediately, so the process holds the
+      # drain window itself.
       terminationGracePeriodSeconds: 45
       securityContext:
         runAsNonRoot: true
@@ -39,6 +42,11 @@ spec:
               value: '8080'
             - name: SHUTDOWN_TIMEOUT
               value: '30s'
+            # Time spent still serving after readiness starts failing, so
+            # kube-proxy drops this pod from endpoints before the listener
+            # closes. Comes out of SHUTDOWN_TIMEOUT, not on top of it.
+            - name: DRAIN_DELAY
+              value: '5s'
             - name: SERVICE_VERSION
               value: 'dev'
             - name: ENVIRONMENT
@@ -47,15 +55,6 @@ spec:
               value: 'otel-collector-opentelemetry-collector.observability.svc.cluster.local:4317'
             - name: OTEL_TRACES_SAMPLER_ARG
               value: '1.0'
-          lifecycle:
-            preStop:
-              # Distroless has no shell, so the usual `sleep 5` exec hook is
-              # impossible. This returns immediately and therefore does NOT
-              # cover endpoint-removal propagation — see DRAIN_DELAY on the
-              # container, which makes the process itself hold the window.
-              httpGet:
-                path: /healthz
-                port: http
           livenessProbe:
             httpGet:
               path: /healthz
