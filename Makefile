@@ -2,25 +2,28 @@
 
 CLUSTER := dougtv
 REGISTRY := k3d-dougtv-registry:5000
+# node_modules ships a vendored Go package with no go.mod, so it is absorbed
+# into this module and would otherwise be built, vetted and tested.
+GO_PKGS := $(shell go list ./... | grep -v /node_modules/)
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 fmt: ## Format everything
 	pnpm format
-	go fmt ./...
+	go fmt $(GO_PKGS)
 
 lint: ## Lint everything
 	pnpm lint
-	go vet ./...
+	go vet $(GO_PKGS)
 
 test: ## Run all tests
-	go test ./... -race -count=1
+	go test $(GO_PKGS) -race -count=1
 	pnpm test
 
 build: ## Build all workspace packages
 	pnpm build
-	go build ./...
+	go build $(GO_PKGS)
 
 cluster-up: ## Create the local k3d cluster
 	k3d cluster create --config infra/k3d/cluster.yaml
