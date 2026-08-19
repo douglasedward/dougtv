@@ -1,0 +1,35 @@
+syntax = "proto3";
+package dougtv.common.v1;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/douglasedward/dougtv/packages/proto/gen/go/dougtv/common/v1;commonv1";
+
+// EventEnvelope wraps every event published to NATS JetStream.
+message EventEnvelope {
+  // Unique per event. Consumers dedup on this; it is what makes
+  // at-least-once delivery survivable.
+  string event_id = 1;
+
+  // Fully-qualified event type, e.g. "dougtv.stream.v1.started".
+  string type = 2;
+
+  // Emitting service, e.g. "edge/ingest".
+  string source = 3;
+
+  // When the event occurred, not when it was published.
+  google.protobuf.Timestamp occurred_at = 4;
+
+  // Partition/routing key. Usually channel_id.
+  string subject = 5;
+
+  // W3C trace context. Without this, traces terminate at the publish
+  // call and end-to-end debugging across the bus is impossible.
+  string traceparent = 6;
+
+  // Increments on backward-incompatible payload changes.
+  uint32 schema_version = 7;
+
+  google.protobuf.Any payload = 8;
+}

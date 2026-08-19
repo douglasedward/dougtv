@@ -1,7 +1,7 @@
 syntax = "proto3";
 package dougtv.chat.v1;
 
-option go_package = "github.com/douglasedward/dougtv/packages/proto/gen/go/chat/v1";
+option go_package = "github.com/douglasedward/dougtv/packages/proto/gen/go/dougtv/chat/v1;chatv1";
 
 service ChatService {
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);

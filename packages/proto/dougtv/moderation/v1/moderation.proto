@@ -1,0 +1,19 @@
+syntax = "proto3";
+package dougtv.moderation.v1;
+
+option go_package = "github.com/douglasedward/dougtv/packages/proto/gen/go/dougtv/moderation/v1;moderationv1";
+
+service ModerationService {
+  rpc ClassifyMessage(ClassifyMessageRequest) returns (ClassifyMessageResponse);
+}
+
+message ClassifyMessageRequest {
+  string content = 1;
+  string channel_id = 2;
+}
+
+message ClassifyMessageResponse {
+  bool blocked = 1;
+  float toxicity_score = 2;
+  string reason = 3;
+}

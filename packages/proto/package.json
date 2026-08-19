@@ -1,0 +1,18 @@
+{
+  "name": "@dougtv/proto",
+  "version": "0.0.1",
+  "private": true,
+  "main": "./gen/ts/index.js",
+  "types": "./gen/ts/index.d.ts",
+  "files": [
+    "gen/ts"
+  ],
+  "scripts": {
+    "build": "buf generate",
+    "lint": "buf lint",
+    "breaking": "buf breaking --against '../../.git#branch=main,subdir=packages/proto'"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.0.0"
+  }
+}

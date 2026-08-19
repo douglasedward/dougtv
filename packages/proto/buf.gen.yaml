@@ -1,12 +1,19 @@
 version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/douglasedward/dougtv/packages/proto/gen/go
 plugins:
-  - plugin: buf.build/protocolbuffers/go
+  - remote: buf.build/protocolbuffers/go
     out: gen/go
     opt:
       - paths=source_relative
-  - plugin: buf.build/grpc/go
+  - remote: buf.build/grpc/go
     out: gen/go
     opt:
       - paths=source_relative
-  - plugin: buf.build/protocolbuffers/ts
+  - remote: buf.build/bufbuild/es
     out: gen/ts
+    opt:
+      - target=ts
