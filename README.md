@@ -220,7 +220,7 @@ What exists today is `services/control` (the ten-module NestJS app), `services/e
 
 ## Running it
 
-Prerequisites: Docker, Go 1.26, Node 22, pnpm 9, and `brew install k3d kubectl helm bufbuild/buf/buf`. On macOS the Docker daemon can come from Colima — `colima start --cpu 4 --memory 6`; the observability stack needs roughly 3 GB inside the VM.
+Prerequisites: Docker, Go 1.26, Node 22, pnpm 9, and `brew install k3d kubectl helm`. `buf` is a workspace devDependency, so `pnpm install` provides it — nothing to install by hand. On macOS the Docker daemon can come from Colima — `colima start --cpu 4 --memory 6`; the observability stack needs roughly 3 GB inside the VM.
 
 ```bash
 pnpm install

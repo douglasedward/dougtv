@@ -88,6 +88,8 @@ make smoke                    # assert traces reach Tempo — the Phase 0 exit c
 make cluster-down
 ```
 
+`buf` is a workspace devDependency (`@bufbuild/buf` in `packages/proto`), not a system tool. Both `pnpm lint` and `pnpm build` shell out to it, so a `brew`-only `buf` passes locally and fails in CI — that is exactly how it broke the first time. Keep it declared.
+
 `make` deliberately excludes `node_modules` from the Go package list: a vendored Go package with no `go.mod` gets absorbed into this module and would otherwise be built, vetted and tested. Use the same `go list ./... | grep -v /node_modules/` guard in any new target.
 
 Running a single test:
