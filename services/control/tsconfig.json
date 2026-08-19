@@ -1,0 +1,39 @@
+{
+  "extends": "@dougtv/tsconfig/nestjs.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "resolvePackageJsonExports": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "target": "ES2023",
+    "sourceMap": true,
+    "outDir": "./dist",
+    // Explicit because TypeScript 6 removes implicit rootDir inference
+    // (aka.ms/ts6). This matches what TS infers today, so dist/ layout is
+    // unchanged — main.js at the root, which is what `node dist/main` needs.
+    "rootDir": "./src",
+    // No baseUrl: `paths` resolves relative to this file (TS >= 4.1). Setting
+    // baseUrl would additionally let bare specifiers like 'modules/identity'
+    // typecheck while failing at runtime, which is a footgun we don't need.
+    "paths": { "@/*": ["./src/*"] },
+    "incremental": true,
+    // Must live inside outDir. nest-cli's deleteOutDir wipes dist/ but would
+    // leave a tsbuildinfo behind elsewhere; tsc then believes the output is
+    // current and emits nothing, producing a silently empty build.
+    "tsBuildInfoFile": "./dist/tsconfig.tsbuildinfo",
+    "skipLibCheck": true,
+    "strictNullChecks": true,
+    "forceConsistentCasingInFileNames": true,
+    "noImplicitAny": true,
+    "strictBindCallApply": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "test"]
+}
