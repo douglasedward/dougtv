@@ -58,13 +58,13 @@ These were argued through deliberately. Reversing one needs a reason, not a pref
 
 Work follows the live-stream path. Each phase gets its own implementation plan written just before it starts.
 
-| Phase | Scope | Exit criterion |
-|---|---|---|
-| 0 | Topology collapse, defect fixes, k3d, observability, CI | Go service deploys via CI, traces queryable in Tempo |
-| 1 | RTMP ingest → transcode ladder → HLS → player | OBS to browser at three renditions, latency measured |
-| 2 | NATS JetStream spine, envelope, idempotent consumers | Consumer killed and replayed with zero duplicate effects |
-| 3 | `ws-gateway` + `chat` under load; moderation hop | 10k connections, published p99, degradation postmortem |
-| 4 | Events → ClickHouse → live dashboard | Sub-second viewer graph under 10k simulated viewers |
+| Phase | Scope                                                   | Exit criterion                                           |
+| ----- | ------------------------------------------------------- | -------------------------------------------------------- |
+| 0     | Topology collapse, defect fixes, k3d, observability, CI | Go service deploys via CI, traces queryable in Tempo     |
+| 1     | RTMP ingest → transcode ladder → HLS → player           | OBS to browser at three renditions, latency measured     |
+| 2     | NATS JetStream spine, envelope, idempotent consumers    | Consumer killed and replayed with zero duplicate effects |
+| 3     | `ws-gateway` + `chat` under load; moderation hop        | 10k connections, published p99, degradation postmortem   |
+| 4     | Events → ClickHouse → live dashboard                    | Sub-second viewer graph under 10k simulated viewers      |
 
 ## Commands
 

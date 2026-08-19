@@ -61,3 +61,16 @@ func TestUnknownPathReturns404(t *testing.T) {
 		t.Errorf("GET /nope = %d, want 404", rec.Code)
 	}
 }
+
+func TestPingEndpoint(t *testing.T) {
+	srv := New(testConfig(), health.New())
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/ping", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got := rec.Body.String(); got != `{"pong":true}` {
+		t.Errorf("body = %q, want {\"pong\":true}", got)
+	}
+}

@@ -31,13 +31,13 @@ Target: **7 services + 1 frontend + 1 load harness**, down from 22 + 3.
 
 ### 1.1 Depth tier — Go (5 services)
 
-| Service | Scaling axis | Hard problem it exists to teach |
-|---|---|---|
-| `services/edge/ingest` | Broadcasters | RTMP lifecycle, stream-key auth, publishing `stream.started` exactly once under reconnect churn |
-| `services/edge/ws-gateway` | Viewers (10k connections) | Backpressure on slow clients, fanout, graceful drain on redeploy |
-| `services/realtime/chat` | Message rate | Ordering, rate limiting, the moderation hop, fanout to gateway |
-| `services/media/transcoder` | CPU / distinct hardware | ffmpeg ladder orchestration, HLS segmenting, job failure and retry |
-| `services/analytics/ingest` | Event firehose | Batching, at-least-once dedup, high-cardinality ingest |
+| Service                     | Scaling axis              | Hard problem it exists to teach                                                                 |
+| --------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------- |
+| `services/edge/ingest`      | Broadcasters              | RTMP lifecycle, stream-key auth, publishing `stream.started` exactly once under reconnect churn |
+| `services/edge/ws-gateway`  | Viewers (10k connections) | Backpressure on slow clients, fanout, graceful drain on redeploy                                |
+| `services/realtime/chat`    | Message rate              | Ordering, rate limiting, the moderation hop, fanout to gateway                                  |
+| `services/media/transcoder` | CPU / distinct hardware   | ffmpeg ladder orchestration, HLS segmenting, job failure and retry                              |
+| `services/analytics/ingest` | Event firehose            | Batching, at-least-once dedup, high-cardinality ingest                                          |
 
 ### 1.2 Breadth tier — NestJS (1 service)
 
@@ -60,16 +60,16 @@ Domain boundaries are preserved as module boundaries and enforced with module-le
 
 ### 1.6 Collapse mapping
 
-| Original | Disposition |
-|---|---|
-| `control/identity`, `control/channel`, `control/catalog`, `control/billing`, `control/analytics-api`, `media/stream-session`, `media/recording`, `realtime/notifications`, `cross/job-scheduler`, `cross/webhook-receiver`, `cross/admin/api` | → modules inside `services/control` |
-| `realtime/presence` | → merged into `realtime/chat` (a Redis counter plus heartbeat does not warrant a process, and a separate process adds a hop to the hottest path) |
-| `media/thumbnail` | → merged into `media/transcoder` (an ffmpeg call against a source the transcoder already holds open; Python buys nothing) |
-| `control/recommendation` | → deferred; later becomes a module in `services/ml` |
-| `cross/admin/web` | → deferred entirely |
-| `apps/broadcaster-studio` | → route group inside `apps/web` |
-| `realtime/moderation` | → **moved** to `services/ml/moderation`, then deepened |
-| `edge/ingest`, `edge/ws-gateway`, `realtime/chat`, `media/transcoder`, `control/analytics-ingest` | → retained in place and deepened |
+| Original                                                                                                                                                                                                                                      | Disposition                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `control/identity`, `control/channel`, `control/catalog`, `control/billing`, `control/analytics-api`, `media/stream-session`, `media/recording`, `realtime/notifications`, `cross/job-scheduler`, `cross/webhook-receiver`, `cross/admin/api` | → modules inside `services/control`                                                                                                              |
+| `realtime/presence`                                                                                                                                                                                                                           | → merged into `realtime/chat` (a Redis counter plus heartbeat does not warrant a process, and a separate process adds a hop to the hottest path) |
+| `media/thumbnail`                                                                                                                                                                                                                             | → merged into `media/transcoder` (an ffmpeg call against a source the transcoder already holds open; Python buys nothing)                        |
+| `control/recommendation`                                                                                                                                                                                                                      | → deferred; later becomes a module in `services/ml`                                                                                              |
+| `cross/admin/web`                                                                                                                                                                                                                             | → deferred entirely                                                                                                                              |
+| `apps/broadcaster-studio`                                                                                                                                                                                                                     | → route group inside `apps/web`                                                                                                                  |
+| `realtime/moderation`                                                                                                                                                                                                                         | → **moved** to `services/ml/moderation`, then deepened                                                                                           |
+| `edge/ingest`, `edge/ws-gateway`, `realtime/chat`, `media/transcoder`, `control/analytics-ingest`                                                                                                                                             | → retained in place and deepened                                                                                                                 |
 
 Note on path collision: `services/control/` currently holds sub-service directories. After the collapse it becomes a single NestJS application root (`services/control/src/modules/<name>/`), so the existing `services/control/analytics-ingest` Go service moves to `services/analytics/ingest` to avoid nesting a Go service inside a Node package.
 
@@ -134,6 +134,7 @@ This spec is the stable reference across all five plans. The first plan to write
 Protobuf is the single source of truth for **both** synchronous (gRPC) and asynchronous (event) contracts. The hand-written TypeScript interfaces in `packages/events/src/` are deleted; `@dougtv/events` becomes a generated package.
 
 Required changes to `packages/proto/`:
+
 - Add `buf.yaml` with lint rules and breaking-change configuration.
 - Fix `buf.gen.yaml` — the TypeScript plugin reference `buf.build/protocolbuffers/ts` is invalid; use `buf.build/bufbuild/es`.
 - Wire `buf breaking` into CI against the main branch.
@@ -163,11 +164,11 @@ Payloads use `Any` rather than one stream per concrete type, keeping consumer ha
 
 Naming: `dougtv.<domain>.<version>.<event>` — e.g. `dougtv.stream.v1.started`, `dougtv.chat.v1.message_sent`, `dougtv.viewer.v1.joined`.
 
-| Stream | Subjects | Storage | Retention | Rationale |
-|---|---|---|---|---|
-| `STREAM_LIFECYCLE` | `dougtv.stream.v1.*` | File | Long | Low volume, replay matters, serves as audit trail |
-| `CHAT` | `dougtv.chat.v1.*` | File | Hours | High volume, replay is nice-to-have |
-| `VIEWER` | `dougtv.viewer.v1.*` | File, hard limits | Short | Firehose; some loss acceptable, falling over is not |
+| Stream             | Subjects             | Storage           | Retention | Rationale                                           |
+| ------------------ | -------------------- | ----------------- | --------- | --------------------------------------------------- |
+| `STREAM_LIFECYCLE` | `dougtv.stream.v1.*` | File              | Long      | Low volume, replay matters, serves as audit trail   |
+| `CHAT`             | `dougtv.chat.v1.*`   | File              | Hours     | High volume, replay is nice-to-have                 |
+| `VIEWER`           | `dougtv.viewer.v1.*` | File, hard limits | Short     | Firehose; some loss acceptable, falling over is not |
 
 All consumers are durable pull consumers with explicit ack, `max_deliver`, and a per-stream DLQ subject.
 
@@ -175,13 +176,13 @@ All consumers are durable pull consumers with explicit ack, `max_deliver`, and a
 
 **Exactly one writer per store.**
 
-| Store | Writer | Readers | Role |
-|---|---|---|---|
-| Postgres | `control` | `control` | System of record; schema per module |
-| Redis | `chat`, `ws-gateway` | same | Ephemeral only — presence counters, rate limits, session routing. Never authoritative |
-| ClickHouse | `analytics-ingest` | `analytics-api` module | Append-only analytics |
-| MinIO / S3 | `transcoder`, `control.recording` | `apps/web` | HLS segments, recordings, thumbnails |
-| Meilisearch | `control.catalog` via events | `control.catalog` | Derived index; never written directly by other components |
+| Store       | Writer                            | Readers                | Role                                                                                  |
+| ----------- | --------------------------------- | ---------------------- | ------------------------------------------------------------------------------------- |
+| Postgres    | `control`                         | `control`              | System of record; schema per module                                                   |
+| Redis       | `chat`, `ws-gateway`              | same                   | Ephemeral only — presence counters, rate limits, session routing. Never authoritative |
+| ClickHouse  | `analytics-ingest`                | `analytics-api` module | Append-only analytics                                                                 |
+| MinIO / S3  | `transcoder`, `control.recording` | `apps/web`             | HLS segments, recordings, thumbnails                                                  |
+| Meilisearch | `control.catalog` via events      | `control.catalog`      | Derived index; never written directly by other components                             |
 
 Within the `control` Postgres database: **schema per module, no cross-schema foreign keys, no cross-module joins.** This discipline is what keeps a later extraction cheap rather than a rewrite. Collapsing the control tier is what makes a single shared database correct rather than an antipattern — there is now one writer.
 
@@ -189,11 +190,11 @@ Within the `control` Postgres database: **schema per module, no cross-schema for
 
 gRPC is used only where the caller cannot proceed without an answer. Everything else goes on the bus. Every synchronous dependency declares a timeout, a circuit breaker, and a failure direction:
 
-| Call | Budget | On failure |
-|---|---|---|
-| `ingest → control` stream-key validation | 200 ms | **Fail closed** — reject the stream |
-| `chat → ml/moderation` classify | 25 ms | **Fail open** — deliver the message, flag for async review. A slow model must never take chat down |
-| `ws-gateway → chat` presence count | 50 ms | **Fail open** — serve stale value from Redis |
+| Call                                     | Budget | On failure                                                                                         |
+| ---------------------------------------- | ------ | -------------------------------------------------------------------------------------------------- |
+| `ingest → control` stream-key validation | 200 ms | **Fail closed** — reject the stream                                                                |
+| `chat → ml/moderation` classify          | 25 ms  | **Fail open** — deliver the message, flag for async review. A slow model must never take chat down |
+| `ws-gateway → chat` presence count       | 50 ms  | **Fail open** — serve stale value from Redis                                                       |
 
 ---
 
@@ -217,13 +218,13 @@ Mandatory for every service, templated in Phase 0:
 
 Domain metrics per service — these encode the lessons as observable values:
 
-| Service | Metrics |
-|---|---|
-| `ws-gateway` | `ws_connections_active`, `ws_send_buffer_depth`, `ws_slow_client_drops_total`, `ws_fanout_duration_seconds` |
-| `chat` | `chat_messages_total`, `chat_moderation_timeout_total`, `chat_fanout_lag_seconds` |
-| `ingest` | `ingest_active_streams`, `ingest_key_validation_duration_seconds` |
-| `transcoder` | `transcode_queue_depth`, `transcode_job_duration_seconds`, `ffmpeg_failures_total` |
-| `analytics-ingest` | `clickhouse_batch_size`, `clickhouse_insert_duration_seconds`, `nats_consumer_lag` |
+| Service            | Metrics                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `ws-gateway`       | `ws_connections_active`, `ws_send_buffer_depth`, `ws_slow_client_drops_total`, `ws_fanout_duration_seconds` |
+| `chat`             | `chat_messages_total`, `chat_moderation_timeout_total`, `chat_fanout_lag_seconds`                           |
+| `ingest`           | `ingest_active_streams`, `ingest_key_validation_duration_seconds`                                           |
+| `transcoder`       | `transcode_queue_depth`, `transcode_job_duration_seconds`, `ffmpeg_failures_total`                          |
+| `analytics-ingest` | `clickhouse_batch_size`, `clickhouse_insert_duration_seconds`, `nats_consumer_lag`                          |
 
 `ws_send_buffer_depth` is the Phase 3 lesson made visible — backpressure cannot be learned without a gauge on the buffer.
 
@@ -233,12 +234,12 @@ Domain metrics per service — these encode the lessons as observable values:
 
 One Go binary with a traffic profile per phase:
 
-| Profile | Phase | Simulates |
-|---|---|---|
-| `hls` | 1 | Segment/playlist pulls; measures startup time and rebuffer rate |
-| `lifecycle` | 2 | Stream start/stop churn, reconnect storms |
-| `viewers` | 3 | WS connect, subscribe, chat at rate |
-| `firehose` | 4 | High-cardinality join/leave/heartbeat |
+| Profile     | Phase | Simulates                                                       |
+| ----------- | ----- | --------------------------------------------------------------- |
+| `hls`       | 1     | Segment/playlist pulls; measures startup time and rebuffer rate |
+| `lifecycle` | 2     | Stream start/stop churn, reconnect storms                       |
+| `viewers`   | 3     | WS connect, subscribe, chat at rate                             |
+| `firehose`  | 4     | High-cardinality join/leave/heartbeat                           |
 
 **Requirement: loadgen must be able to misbehave.** Configurable slow readers that stop draining their socket, abrupt disconnects without close frames, reconnect storms, duplicate sends, and connect-but-never-speak clients. A harness that simulates only well-behaved clients reports that everything is fine right up until real clients prove otherwise. The percentage-of-slow-readers knob is the primary Phase 3 instrument.
 
@@ -258,14 +259,14 @@ One Grafana dashboard per phase, committed as JSON under `infra/observability/da
 
 **Governing principle: no unbounded queues, anywhere.** Every buffer — WS send buffers, fanout channels, transcode job queues, ClickHouse batch buffers — has a declared capacity and a documented policy for what happens when it fills. Unbounded Go channels convert a slow consumer into an OOM kill twenty minutes later, and they hide the backpressure decision that is the point of the exercise.
 
-| Failure class | Policy |
-|---|---|
-| Synchronous RPC | Timeout, circuit breaker, declared failure direction per §3.5 |
-| Event consumption | Backoff retry, `max_deliver`, then DLQ subject. Poison messages leave the stream rather than blocking the consumer |
-| Duplicate delivery | Dedup on `event_id` — Postgres unique constraint in `control`, Redis `SETNX` with TTL on hot paths |
-| Long-running jobs | Explicit state machine in Postgres, retriable vs. terminal classification, reaper for orphans left by pod death |
-| Buffer full | Explicit per-queue drop policy. A slow WS client is disconnected with a reason after threshold rather than degrading the other 9,999 |
-| Shutdown | SIGTERM → stop accepting → drain with deadline → force. `preStop` hook plus a real `terminationGracePeriod` in k3s |
+| Failure class      | Policy                                                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Synchronous RPC    | Timeout, circuit breaker, declared failure direction per §3.5                                                                        |
+| Event consumption  | Backoff retry, `max_deliver`, then DLQ subject. Poison messages leave the stream rather than blocking the consumer                   |
+| Duplicate delivery | Dedup on `event_id` — Postgres unique constraint in `control`, Redis `SETNX` with TTL on hot paths                                   |
+| Long-running jobs  | Explicit state machine in Postgres, retriable vs. terminal classification, reaper for orphans left by pod death                      |
+| Buffer full        | Explicit per-queue drop policy. A slow WS client is disconnected with a reason after threshold rather than degrading the other 9,999 |
+| Shutdown           | SIGTERM → stop accepting → drain with deadline → force. `preStop` hook plus a real `terminationGracePeriod` in k3s                   |
 
 Draining 10k WebSocket connections gracefully on redeploy is a genuinely hard problem and an explicit Phase 3 deliverable.
 
@@ -275,13 +276,13 @@ Draining 10k WebSocket connections gracefully on redeploy is a genuinely hard pr
 
 **Integration tests against real infrastructure are preferred over unit tests against mocks.** A mocked NATS encodes what the author believes JetStream does; discovering that some of those beliefs are wrong is the point of the project. Testcontainers is used for Postgres, NATS, Redis, and ClickHouse. No infrastructure mocks.
 
-| Layer | Scope | Runs |
-|---|---|---|
-| Unit | Table-driven Go tests for pure logic: envelope handling, dedup, ladder selection, rate limiting. Test-first where behavior is subtle | Every PR |
-| Contract | `buf breaking` plus consumer-side tests compiled against generated types, so schema changes break the build loudly | Every PR |
-| Integration | Testcontainers with real dependencies, per service | Merge to main |
-| E2E | One per phase, in-cluster, automating that phase's demo path. Phase 1: push RTMP, assert three renditions land in MinIO and the playlist parses | Merge to main |
-| Load | loadgen against the deployed cluster with threshold assertions and p99 tracked over time | Nightly |
+| Layer       | Scope                                                                                                                                           | Runs          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Unit        | Table-driven Go tests for pure logic: envelope handling, dedup, ladder selection, rate limiting. Test-first where behavior is subtle            | Every PR      |
+| Contract    | `buf breaking` plus consumer-side tests compiled against generated types, so schema changes break the build loudly                              | Every PR      |
+| Integration | Testcontainers with real dependencies, per service                                                                                              | Merge to main |
+| E2E         | One per phase, in-cluster, automating that phase's demo path. Phase 1: push RTMP, assert three renditions land in MinIO and the playlist parses | Merge to main |
+| Load        | loadgen against the deployed cluster with threshold assertions and p99 tracked over time                                                        | Nightly       |
 
 **Deliberately not covered:** the `control` CRUD modules. Coverage there is busywork.
 
@@ -311,18 +312,18 @@ Defects in commit `bbd6139` that must be fixed before or during Phase 0:
 
 ## 8. Decision log
 
-| Decision | Rationale |
-|---|---|
-| 22 services → 7 | Service count allocated by learning-per-hour, not domain tidiness |
-| Ten NestJS services → one modular app | Zero marginal learning past the second CRUD service; module boundaries preserve future extraction |
-| `presence` → merged into `chat` | A Redis counter plus heartbeat does not warrant a process; separation adds a hop to the hottest path |
-| `thumbnail` → merged into `transcoder` | ffmpeg call against an already-open source; Python provides no benefit |
-| `moderation` retained in Python | The one place Python earns its runtime, and it creates an instructive sync-in-hot-path problem |
-| Docker Swarm → k3s | Comparable burden at 7 services, materially higher learning-per-hour, Kubernetes-first observability ecosystem |
-| Proto as single schema source | Go services currently cannot consume TypeScript-defined event types |
-| `Any` payloads in envelope | Keeps consumer handling uniform; one stream per concrete type was the considered alternative |
-| Load harness and observability treated as first-class | The stated learning targets are invisible without them |
-| Exit criteria are measurements | Feature checkpoints do not produce learning |
+| Decision                                              | Rationale                                                                                                      |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 22 services → 7                                       | Service count allocated by learning-per-hour, not domain tidiness                                              |
+| Ten NestJS services → one modular app                 | Zero marginal learning past the second CRUD service; module boundaries preserve future extraction              |
+| `presence` → merged into `chat`                       | A Redis counter plus heartbeat does not warrant a process; separation adds a hop to the hottest path           |
+| `thumbnail` → merged into `transcoder`                | ffmpeg call against an already-open source; Python provides no benefit                                         |
+| `moderation` retained in Python                       | The one place Python earns its runtime, and it creates an instructive sync-in-hot-path problem                 |
+| Docker Swarm → k3s                                    | Comparable burden at 7 services, materially higher learning-per-hour, Kubernetes-first observability ecosystem |
+| Proto as single schema source                         | Go services currently cannot consume TypeScript-defined event types                                            |
+| `Any` payloads in envelope                            | Keeps consumer handling uniform; one stream per concrete type was the considered alternative                   |
+| Load harness and observability treated as first-class | The stated learning targets are invisible without them                                                         |
+| Exit criteria are measurements                        | Feature checkpoints do not produce learning                                                                    |
 
 ---
 

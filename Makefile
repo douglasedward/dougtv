@@ -38,6 +38,9 @@ deploy: ## Build, import and deploy ws-gateway to the local cluster
 	docker build -f services/edge/ws-gateway/Dockerfile -t $(REGISTRY)/ws-gateway:dev .
 	k3d image import $(REGISTRY)/ws-gateway:dev -c $(CLUSTER)
 	kubectl apply -k infra/k8s/services/ws-gateway
+	# The tag never changes, so `apply` alone is a no-op and the pods keep
+	# running the previously imported image. Force them to re-create.
+	kubectl -n dougtv rollout restart deploy/ws-gateway
 	kubectl -n dougtv rollout status deploy/ws-gateway --timeout=90s
 
 smoke: ## Assert the service is healthy and its traces reach Tempo

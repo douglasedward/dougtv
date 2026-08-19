@@ -69,10 +69,10 @@ is needed because the package's real name is `semconv` but the path ends in
 There is no `public`/`private` keyword. An identifier starting with an uppercase
 letter is exported from its package; lowercase is not.
 
-| Identifier | Where | Visible outside `health`? |
-|---|---|---|
-| `Registry`, `New`, `Check` | [`health.go:30`](../packages/go/health/health.go#L30) | yes |
-| `response`, `writeJSON`, `defaultTimeout` | [`health.go:24`](../packages/go/health/health.go#L24) | no |
+| Identifier                                | Where                                                 | Visible outside `health`? |
+| ----------------------------------------- | ----------------------------------------------------- | ------------------------- |
+| `Registry`, `New`, `Check`                | [`health.go:30`](../packages/go/health/health.go#L30) | yes                       |
+| `response`, `writeJSON`, `defaultTimeout` | [`health.go:24`](../packages/go/health/health.go#L24) | no                        |
 
 This applies to **struct fields too**: `response.Status` is exported, so
 `encoding/json` (a different package, using reflection) can read it. If you'd
@@ -138,7 +138,7 @@ ready-to-use unlocked mutex — that's why `mu` is never initialized. Same for
 constructor on those.
 
 **Maps are the exception.** The zero value of a map is `nil`. Reading from a nil
-map is fine (returns the zero value); *writing* to one panics. That's the entire
+map is fine (returns the zero value); _writing_ to one panics. That's the entire
 reason `New()` exists — `make(map[string]Check)` allocates the hash table.
 `Registry{}` would compile and then panic on the first `Register`.
 
@@ -196,7 +196,7 @@ func (r *Registry) ReadinessHandler() http.Handler {
 `http.Handler` is a one-method interface: `ServeHTTP(ResponseWriter, *Request)`.
 Nothing declares "implements Handler" — if the method set matches, it satisfies.
 This is Go's core polymorphism model, and it's why you can define an interface
-*in the consuming package* for a type you don't own.
+_in the consuming package_ for a type you don't own.
 
 `http.HandlerFunc` is the **adapter idiom**, worth internalizing because you'll
 write your own:
@@ -206,8 +206,8 @@ type HandlerFunc func(ResponseWriter, *Request)
 func (f HandlerFunc) ServeHTTP(w ResponseWriter, r *Request) { f(w, r) }
 ```
 
-A named function type with a method on it. `http.HandlerFunc(fn)` is a *type
-conversion*, not a call — it converts a plain function into a type that has
+A named function type with a method on it. `http.HandlerFunc(fn)` is a _type
+conversion_, not a call — it converts a plain function into a type that has
 `ServeHTTP`. That's how a function becomes an interface value.
 
 [`telemetry/http.go:9`](../packages/go/telemetry/http.go#L9) shows the companion
@@ -295,7 +295,7 @@ one** variable on the left to be new. That's why `traceExp, err := …` at
 though `err` already exists at
 [`telemetry.go:27`](../packages/go/telemetry/telemetry.go#L27) — `traceExp` is
 new. (Watch for shadowing here: inside an `if` block, `x, err := …` creates a
-*new* `err`, and assignments to it won't be visible outside.)
+_new_ `err`, and assignments to it won't be visible outside.)
 
 `context.Context` is the cancellation and deadline carrier. Conventions:
 
@@ -319,7 +319,7 @@ case <-ctx.Done():
 ```
 
 `select` blocks until one case's channel operation is ready. `ctx.Done()` is a
-channel that closes on cancellation; a closed channel is *always* ready to
+channel that closes on cancellation; a closed channel is _always_ ready to
 receive, so this returns immediately when the deadline hits. This is the single
 most important concurrency pattern in Go, and it's the shape you'll write
 hundreds of times in `ws-gateway`.
@@ -358,7 +358,7 @@ wg.Wait()
   with `Wait`), `defer wg.Done()` as the first line so it fires even on panic,
   `Wait` blocks until the counter hits zero.
 - **The map needs a mutex.** Go maps are not safe for concurrent writes, and
-  unlike most languages the runtime *detects* this and hard-crashes the process.
+  unlike most languages the runtime _detects_ this and hard-crashes the process.
   `go test -race` is the tool for finding these; make it a habit.
 - **Passing `name, check` as goroutine params** was mandatory before Go 1.22,
   when the loop variable was reused across iterations and every goroutine saw
@@ -370,7 +370,7 @@ wg.Wait()
 
 **The snapshot at
 [`health.go:56-62`](../packages/go/health/health.go#L56-L62)** is a pattern to
-note: copy the map under `RLock`, release, *then* do slow work. `RWMutex` allows
+note: copy the map under `RLock`, release, _then_ do slow work. `RWMutex` allows
 many concurrent readers or one writer. Holding the lock across the check calls
 would serialize every readiness probe behind the slowest dependency.
 
@@ -391,7 +391,7 @@ shutdown := func(ctx context.Context) error {
 and keeps them alive after `Init` returns. Returning a closure as a cleanup
 handle is very idiomatic Go (compare `context.WithTimeout` returning `cancel`).
 
-One subtlety worth seeing: `err` is declared *inside* `shutdown`, so the second
+One subtlety worth seeing: `err` is declared _inside_ `shutdown`, so the second
 call returns `nil` rather than replaying the first call's error.
 [`telemetry_test.go:41-52`](../packages/go/telemetry/telemetry_test.go#L41-L52)
 pins that behavior.
@@ -493,7 +493,7 @@ struct field names; `%q` adds quotes, which is how you spot a trailing space.
 
 **Table-driven tests**
 ([`config_test.go:6-60`](../packages/go/telemetry/config_test.go#L6-L60)) are
-*the* Go testing idiom:
+_the_ Go testing idiom:
 
 ```go
 tests := []struct {
@@ -515,7 +515,7 @@ with its own `*testing.T`, so you get per-case pass/fail and can target one with
 
 **`got != tt.want`** on a struct
 ([`config_test.go:56`](../packages/go/telemetry/config_test.go#L56)) works
-because `Config` is *comparable* — all fields are strings and a float64. Add a
+because `Config` is _comparable_ — all fields are strings and a float64. Add a
 slice, map, or function field and this becomes a compile error, at which point
 you'd reach for `reflect.DeepEqual` or `go-cmp`.
 

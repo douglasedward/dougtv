@@ -1,0 +1,62 @@
+grafana:
+  adminPassword: dougtv
+  service:
+    type: ClusterIP
+  additionalDataSources:
+    - name: Tempo
+      type: tempo
+      uid: tempo
+      url: http://tempo.observability.svc.cluster.local:3200
+      access: proxy
+      jsonData:
+        # Pivot from a trace span to the logs for that pod.
+        tracesToLogsV2:
+          datasourceUid: loki
+          spanStartTimeShift: -2m
+          spanEndTimeShift: 2m
+          tags: [{ key: 'service.name', value: 'service_name' }]
+        serviceMap:
+          datasourceUid: prometheus
+    - name: Loki
+      type: loki
+      uid: loki
+      url: http://loki.observability.svc.cluster.local:3100
+      access: proxy
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+
+prometheus:
+  prometheusSpec:
+    retention: 24h
+    # Scrape the OTel Collector's Prometheus exporter so application
+    # metrics land alongside cluster metrics.
+    additionalScrapeConfigs:
+      - job_name: otel-collector
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [observability]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+            action: keep
+            regex: opentelemetry-collector
+          - source_labels: [__meta_kubernetes_pod_container_port_number]
+            action: keep
+            regex: '8889'
+    resources:
+      requests:
+        memory: 512Mi
+      limits:
+        memory: 2Gi
+
+# Not useful on a single-node-per-role local cluster and noisy in alerts.
+defaultRules:
+  rules:
+    etcd: false
+    kubeSchedulerAlerting: false
+    kubeProxy: false
+alertmanager:
+  enabled: false

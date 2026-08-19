@@ -1,0 +1,78 @@
+mode: daemonset
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+
+presets:
+  # Scrapes pod logs and forwards them to Loki.
+  logsCollection:
+    enabled: true
+  kubernetesAttributes:
+    enabled: true
+
+config:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+  processors:
+    batch:
+      timeout: 5s
+      send_batch_size: 1024
+    memory_limiter:
+      check_interval: 1s
+      limit_percentage: 80
+      spike_limit_percentage: 25
+
+  exporters:
+    otlp/tempo:
+      endpoint: tempo.observability.svc.cluster.local:4317
+      tls:
+        insecure: true
+    otlphttp/loki:
+      endpoint: http://loki.observability.svc.cluster.local:3100/otlp
+    prometheus:
+      endpoint: 0.0.0.0:8889
+      # Preserve resource attributes as labels so service.name is
+      # queryable in Prometheus.
+      resource_to_telemetry_conversion:
+        enabled: true
+
+  service:
+    pipelines:
+      # Only components declared above are listed here. The enabled
+      # presets inject their own into every pipeline (k8sattributes into
+      # all three, filelog into logs) — listing them again produces a
+      # duplicate-component error at collector startup.
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlp/tempo]
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [prometheus]
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlphttp/loki]
+
+# The chart only creates a Service for mode != daemonset, so it has to be
+# asked for explicitly. Without it the endpoint services export to
+# (otel-collector-opentelemetry-collector:4317) resolves to nothing.
+service:
+  enabled: true
+  # Keep telemetry on the node that produced it, which is the whole point
+  # of running the collector as a daemonset rather than a deployment.
+  trafficDistribution: PreferSameNode
+
+ports:
+  metrics:
+    enabled: true
+    containerPort: 8889
+    servicePort: 8889
+    protocol: TCP

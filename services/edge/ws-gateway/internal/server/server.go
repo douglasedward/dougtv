@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"go.opentelemetry.io/otel"
+
 	"github.com/douglasedward/dougtv/packages/go/health"
 	"github.com/douglasedward/dougtv/packages/go/telemetry"
 	"github.com/douglasedward/dougtv/services/edge/ws-gateway/internal/config"
@@ -20,6 +22,17 @@ func New(cfg config.Config, reg *health.Registry) *http.Server {
 	// dominate the trace volume and tell us nothing.
 	mux.Handle("GET /healthz", health.LivenessHandler())
 	mux.Handle("GET /readyz", reg.ReadinessHandler())
+
+	// Traced application routes. Phase 3 replaces this with the
+	// WebSocket upgrade handler; it exists now to prove the pipeline.
+	app := http.NewServeMux()
+	app.HandleFunc("GET /api/v1/ping", func(w http.ResponseWriter, r *http.Request) {
+		_, span := otel.Tracer("ws-gateway").Start(r.Context(), "ping.handle")
+		defer span.End()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"pong":true}`))
+	})
+	mux.Handle("/api/", Instrumented(app))
 
 	return &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.Port),

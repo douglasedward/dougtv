@@ -89,6 +89,7 @@ Makefile                          # local dev entrypoints
 ```
 
 Responsibility boundaries:
+
 - `packages/go/telemetry` owns OTel provider lifecycle and HTTP instrumentation. It knows nothing about any service.
 - `packages/go/health` owns readiness/liveness semantics only. No OTel dependency.
 - `packages/go/shutdown` owns ordered teardown with a deadline. No OTel, no HTTP.
@@ -101,6 +102,7 @@ Responsibility boundaries:
 ## Task 1: Collapse the topology
 
 **Files:**
+
 - Delete: `services/control/{analytics-api,billing,catalog,channel,identity,recommendation}/`
 - Delete: `services/control/analytics-ingest/`
 - Delete: `services/cross/`
@@ -113,6 +115,7 @@ Responsibility boundaries:
 - Modify: `pnpm-workspace.yaml`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces: a repository containing exactly `apps/web`, `services/edge/ws-gateway`, `packages/{proto,tsconfig}`, `infra/compose`. `services/control` is emptied here and rebuilt in Task 5.
 
@@ -206,10 +209,12 @@ Per docs/superpowers/specs/2026-08-06-dougtv-architecture-reframe-design.md"
 ## Task 2: Root tooling hygiene
 
 **Files:**
+
 - Create: `.dockerignore`, `.npmrc`, `Makefile`
 - Modify: `.gitignore`, `package.json`, `turbo.json`, `go.mod`
 
 **Interfaces:**
+
 - Consumes: Task 1's directory layout.
 - Produces: `make` targets used by every later task — `make lint`, `make test`, `make build`, `make cluster-up`, `make cluster-down`, `make deploy`, `make observability`. `pnpm format` and `pnpm format:check` scripts.
 
@@ -396,10 +401,12 @@ git commit -m "chore: add dockerignore, npmrc, prettier config, Makefile; bump G
 ## Task 3: ESLint flat config with module boundaries
 
 **Files:**
+
 - Create: `eslint.config.mjs`
 - Modify: root `package.json` (devDependencies)
 
 **Interfaces:**
+
 - Consumes: Task 2's scripts.
 - Produces: a working `pnpm lint`. Exports the boundary rule that Task 5's control app depends on: modules under `src/modules/<name>/` may only be imported through their `index.ts`.
 
@@ -515,7 +522,7 @@ In root `package.json`, add to `scripts`:
 
 ```bash
 pnpm eslint --print-config apps/web/src/app/page.tsx > /dev/null && echo "config OK"
-pnpm eslint . 
+pnpm eslint .
 ```
 
 Expected: `config OK`, then eslint runs and reports zero errors (nothing violates the rules yet).
@@ -532,6 +539,7 @@ git commit -m "chore: add eslint flat config with control module boundary enforc
 ## Task 4: Protobuf contracts as the single schema source
 
 **Files:**
+
 - Create: `packages/proto/buf.yaml`, `packages/proto/package.json`
 - Create: `packages/proto/dougtv/common/v1/envelope.proto`
 - Move: `packages/proto/chat.proto` → `packages/proto/dougtv/chat/v1/chat.proto`
@@ -541,6 +549,7 @@ git commit -m "chore: add eslint flat config with control module boundary enforc
 - Delete: `packages/proto/gen/{go,ts}/.gitkeep`
 
 **Interfaces:**
+
 - Consumes: Task 1 (deleted `packages/events`).
 - Produces: npm package `@dougtv/proto` exporting generated TypeScript from `gen/ts`, and Go package `github.com/douglasedward/dougtv/packages/proto/gen/go/dougtv/...`. The `EventEnvelope` message defined here is consumed by Phase 2.
 
@@ -628,16 +637,19 @@ message EventEnvelope {
 The three moved protos declare `go_package` paths that no longer match their location. In each file, replace the `option go_package` line:
 
 `dougtv/chat/v1/chat.proto`:
+
 ```proto
 option go_package = "github.com/douglasedward/dougtv/packages/proto/gen/go/dougtv/chat/v1;chatv1";
 ```
 
 `dougtv/moderation/v1/moderation.proto`:
+
 ```proto
 option go_package = "github.com/douglasedward/dougtv/packages/proto/gen/go/dougtv/moderation/v1;moderationv1";
 ```
 
 `dougtv/presence/v1/presence.proto`:
+
 ```proto
 option go_package = "github.com/douglasedward/dougtv/packages/proto/gen/go/dougtv/presence/v1;presencev1";
 ```
@@ -647,10 +659,12 @@ option go_package = "github.com/douglasedward/dougtv/packages/proto/gen/go/dougt
 buf's `RPC_REQUEST_STANDARD_NAME` and `RPC_RESPONSE_STANDARD_NAME` rules require every RPC's messages to be named `<RpcName>Request` / `<RpcName>Response`. Three RPCs currently violate this. Apply these renames — each name appears twice, in the `rpc` line and the `message` declaration:
 
 `dougtv/moderation/v1/moderation.proto`:
+
 - `ClassifyRequest` → `ClassifyMessageRequest`
 - `ClassifyResponse` → `ClassifyMessageResponse`
 
 `dougtv/presence/v1/presence.proto`:
+
 - `HeartbeatRequest` → `RecordHeartbeatRequest`
 - `HeartbeatResponse` → `RecordHeartbeatResponse`
 - `ViewerCountRequest` → `GetViewerCountRequest`
@@ -736,7 +750,7 @@ Create `packages/proto/package.json`:
 
 Generated protobuf output is committed so that consumers build without a `buf` toolchain and so schema diffs are visible in review.
 
-Add to `.gitignore` — nothing. Explicitly ensure `packages/proto/gen` is *not* ignored:
+Add to `.gitignore` — nothing. Explicitly ensure `packages/proto/gen` is _not_ ignored:
 
 ```bash
 git check-ignore -v packages/proto/gen/go || echo "not ignored — good"
@@ -769,6 +783,7 @@ git commit -m "feat(proto): restructure protos, add buf.yaml, define EventEnvelo
 ## Task 5: Consolidate the control service
 
 **Files:**
+
 - Create: `services/control/package.json`, `services/control/tsconfig.json`, `services/control/nest-cli.json`
 - Create: `services/control/src/main.ts`, `services/control/src/app.module.ts`
 - Create: `services/control/src/shared/config.ts`
@@ -776,6 +791,7 @@ git commit -m "feat(proto): restructure protos, add buf.yaml, define EventEnvelo
 - Create: `services/control/test/app.e2e-spec.ts`, `services/control/jest.config.js`
 
 **Interfaces:**
+
 - Consumes: Task 3's boundary lint rules; Task 4's `@dougtv/proto`.
 - Produces: npm package `@dougtv/control`, listening on `PORT` (default `3000`), exposing `GET /healthz` and `GET /readyz`. Each module exports a NestJS module class named `<Pascal>Module` from its `index.ts`.
 
@@ -1087,12 +1103,14 @@ why it was collapsed and what would justify extracting it again."
 ## Task 6: Go telemetry package
 
 **Files:**
+
 - Create: `packages/go/telemetry/config.go`, `config_test.go`
 - Create: `packages/go/telemetry/telemetry.go`, `telemetry_test.go`
 - Create: `packages/go/telemetry/http.go`, `http_test.go`
 - Modify: `go.mod`, `go.sum`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces:
   - `telemetry.Config{ServiceName, ServiceVersion, Environment, OTLPEndpoint string; SampleRatio float64}`
@@ -1598,9 +1616,11 @@ Dockerfiles that referenced a file that did not exist."
 ## Task 7: Go health package
 
 **Files:**
+
 - Create: `packages/go/health/health.go`, `packages/go/health/health_test.go`
 
 **Interfaces:**
+
 - Consumes: nothing (no OTel dependency by design).
 - Produces:
   - `health.Check` — `func(context.Context) error`
@@ -1881,9 +1901,11 @@ transient dependency outage cannot trigger pod restarts."
 ## Task 8: Go graceful shutdown package
 
 **Files:**
+
 - Create: `packages/go/shutdown/shutdown.go`, `packages/go/shutdown/shutdown_test.go`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces:
   - `shutdown.New(timeout time.Duration) *Sequence`
@@ -2095,10 +2117,12 @@ SIGKILL mid-drain."
 ## Task 9: ws-gateway config and server
 
 **Files:**
+
 - Create: `services/edge/ws-gateway/internal/config/config.go`, `config_test.go`
 - Create: `services/edge/ws-gateway/internal/server/server.go`, `server_test.go`
 
 **Interfaces:**
+
 - Consumes: `packages/go/health`, `packages/go/telemetry`.
 - Produces:
   - `config.Config{Port int; ShutdownTimeout, ReadTimeout, WriteTimeout time.Duration}`
@@ -2417,9 +2441,11 @@ WebSocket handling will be built into."
 ## Task 10: ws-gateway entrypoint
 
 **Files:**
+
 - Modify: `services/edge/ws-gateway/cmd/ws-gateway/main.go`
 
 **Interfaces:**
+
 - Consumes: `internal/config`, `internal/server`, `packages/go/{telemetry,health,shutdown}`.
 - Produces: a runnable binary. This file is the template every later Go service is generated from.
 
@@ -2578,11 +2604,13 @@ down last so shutdown itself is observable."
 ## Task 11: Container images
 
 **Files:**
+
 - Modify: `services/edge/ws-gateway/Dockerfile`
 - Create: `services/control/Dockerfile`
 - Modify: `apps/web/Dockerfile`
 
 **Interfaces:**
+
 - Consumes: Task 2's `.dockerignore` and `.npmrc`; Task 10's binary.
 - Produces: images `ws-gateway:dev`, `control:dev`, `web:dev`, all non-root.
 
@@ -2750,11 +2778,13 @@ git commit -m "fix: working container images for all three services
 ## Task 12: Local Kubernetes cluster and manifests
 
 **Files:**
+
 - Create: `infra/k3d/cluster.yaml`
 - Create: `infra/k8s/base/{namespace.yaml,kustomization.yaml}`
 - Create: `infra/k8s/services/ws-gateway/{deployment.yaml,service.yaml,kustomization.yaml}`
 
 **Interfaces:**
+
 - Consumes: Task 11's images; Task 2's `make` targets.
 - Produces: a running cluster named `dougtv` with a local registry at `k3d-dougtv-registry:5000`, namespace `dougtv`, and `ws-gateway` reachable in-cluster at `http://ws-gateway.dougtv.svc.cluster.local:8080`.
 
@@ -2926,11 +2956,11 @@ Distroless has no `/bin/sh`, so the `preStop` exec above will fail. Fix it in th
 Distroless images contain no shell. Replace the `lifecycle` block with an HTTP-based hook — Kubernetes performs the request itself, so no in-container binary is needed:
 
 ```yaml
-          lifecycle:
-            preStop:
-              httpGet:
-                path: /healthz
-                port: http
+lifecycle:
+  preStop:
+    httpGet:
+      path: /healthz
+      port: http
 ```
 
 This is a no-op request whose only purpose is to occupy the pre-stop window while endpoint removal propagates. Kubernetes waits for it to complete before sending SIGTERM.
@@ -3014,10 +3044,12 @@ omits a CPU limit so throttling cannot corrupt Phase 3 latency numbers."
 ## Task 13: Observability stack
 
 **Files:**
+
 - Create: `infra/observability/install.sh`
 - Create: `infra/observability/values/{kube-prometheus-stack,tempo,loki,otel-collector}.yaml`
 
 **Interfaces:**
+
 - Consumes: Task 12's cluster.
 - Produces: namespace `observability` containing Prometheus, Grafana, Tempo, Loki, and an OTel Collector DaemonSet reachable at `otel-collector-opentelemetry-collector.observability.svc.cluster.local:4317`. Grafana is pre-provisioned with Prometheus, Tempo, and Loki datasources.
 
@@ -3351,11 +3383,13 @@ pre-provisioned with all three datasources and trace-to-log correlation."
 ## Task 14: Prove the trace pipeline end to end
 
 **Files:**
+
 - Create: `infra/observability/smoke-trace.sh`
 - Create: `infra/observability/dashboards/phase-0-service-health.json`
 - Modify: `services/edge/ws-gateway/internal/server/server.go`
 
 **Interfaces:**
+
 - Consumes: Tasks 12 and 13.
 - Produces: `make smoke` — the automated form of the Phase 0 exit criterion. Reused verbatim by CI in Task 15.
 
@@ -3601,10 +3635,12 @@ the Phase 0 exit criterion in executable form."
 ## Task 15: CI
 
 **Files:**
+
 - Create: `.github/workflows/ci.yml`
 - Create: `.github/workflows/deploy-smoke.yml`
 
 **Interfaces:**
+
 - Consumes: every prior task.
 - Produces: PR checks (lint, test, buf, image builds) and a main-branch job that reproduces the whole cluster from scratch and runs `smoke-trace.sh`.
 
@@ -3826,10 +3862,12 @@ Both workflows must go green. Do not proceed to Task 16 with a red build — a f
 ## Task 16: Documentation
 
 **Files:**
+
 - Create: `README.md`, `.env.example`
 - Create: `docs/adr/0001-architecture-reframe.md`
 
 **Interfaces:**
+
 - Consumes: everything.
 - Produces: the entry point a reviewer reads first.
 
@@ -3853,13 +3891,13 @@ to end: a Go service, instrumented with OpenTelemetry, deployed to
 Kubernetes by CI, with traces queryable in Tempo and asserted by an
 automated smoke test.
 
-| Phase | Capability | Exit criterion | Status |
-|---|---|---|---|
-| 0 | Foundation | Service deploys via CI, traces land in Tempo | ✅ Done |
-| 1 | Media pipeline | OBS → three renditions → browser playback, latency measured | ⬜ Next |
-| 2 | Event spine | Consumer killed and replayed with zero duplicate effects | ⬜ |
-| 3 | Edge concurrency | 10k connections, published p99, degradation postmortem | ⬜ |
-| 4 | Realtime analytics | Sub-second viewer graph under 10k simulated viewers | ⬜ |
+| Phase | Capability         | Exit criterion                                              | Status  |
+| ----- | ------------------ | ----------------------------------------------------------- | ------- |
+| 0     | Foundation         | Service deploys via CI, traces land in Tempo                | ✅ Done |
+| 1     | Media pipeline     | OBS → three renditions → browser playback, latency measured | ⬜ Next |
+| 2     | Event spine        | Consumer killed and replayed with zero duplicate effects    | ⬜      |
+| 3     | Edge concurrency   | 10k connections, published p99, degradation postmortem      | ⬜      |
+| 4     | Realtime analytics | Sub-second viewer graph under 10k simulated viewers         | ⬜      |
 
 ## Architecture
 
@@ -4070,16 +4108,16 @@ Every box below must be checked before Phase 1 begins.
 
 Recorded here so nothing is silently dropped:
 
-| Item | Phase | Why not now |
-|---|---|---|
-| `edge/ingest`, `media/transcoder` | 1 | Created from the Task 10 template when the media pipeline is built |
-| `tools/loadgen` | 1 | First traffic profile (`hls`) has nothing to drive until Phase 1 |
-| Postgres/Redis readiness checks in `control` | 1 | No persistence exists yet |
-| Database migration tooling | 1 | No schema yet |
-| NATS JetStream streams and consumers | 2 | The envelope is defined in Task 4; the spine is Phase 2 |
-| `realtime/chat`, `ml/moderation` | 3 | Built with the concurrency work |
-| `analytics/ingest`, ClickHouse | 4 | Built with the analytics work |
-| Testcontainers integration tests (spec §6) | 1 | Phase 0 has no Postgres, Redis, NATS or ClickHouse dependency to integrate against |
-| Per-service domain metrics (spec §4.2 table) | 1–4 | Each metric ships with the code path it measures; Phase 0 delivers only the RED baseline |
-| Per-service Grafana dashboards | 1–4 | One ships with each phase |
-| Chaos exercises | 1–4 | One closes each phase |
+| Item                                         | Phase | Why not now                                                                              |
+| -------------------------------------------- | ----- | ---------------------------------------------------------------------------------------- |
+| `edge/ingest`, `media/transcoder`            | 1     | Created from the Task 10 template when the media pipeline is built                       |
+| `tools/loadgen`                              | 1     | First traffic profile (`hls`) has nothing to drive until Phase 1                         |
+| Postgres/Redis readiness checks in `control` | 1     | No persistence exists yet                                                                |
+| Database migration tooling                   | 1     | No schema yet                                                                            |
+| NATS JetStream streams and consumers         | 2     | The envelope is defined in Task 4; the spine is Phase 2                                  |
+| `realtime/chat`, `ml/moderation`             | 3     | Built with the concurrency work                                                          |
+| `analytics/ingest`, ClickHouse               | 4     | Built with the analytics work                                                            |
+| Testcontainers integration tests (spec §6)   | 1     | Phase 0 has no Postgres, Redis, NATS or ClickHouse dependency to integrate against       |
+| Per-service domain metrics (spec §4.2 table) | 1–4   | Each metric ships with the code path it measures; Phase 0 delivers only the RED baseline |
+| Per-service Grafana dashboards               | 1–4   | One ships with each phase                                                                |
+| Chaos exercises                              | 1–4   | One closes each phase                                                                    |

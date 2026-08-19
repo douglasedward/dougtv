@@ -1,0 +1,23 @@
+# Single-binary Tempo with filesystem storage. Adequate for a laptop and
+# for CI; swap for the distributed chart if trace volume outgrows it.
+tempo:
+  storage:
+    trace:
+      backend: local
+      local:
+        path: /var/tempo/traces
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+  retention: 24h
+
+persistence:
+  enabled: true
+  size: 5Gi
+
+service:
+  type: ClusterIP

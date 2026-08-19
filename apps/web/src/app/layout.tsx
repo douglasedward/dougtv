@@ -1,3 +1,5 @@
+import './globals.css';
+
 export const metadata = { title: 'DougTV' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
