@@ -17,6 +17,3 @@ next-env.d.ts
 .idea/
 *.swp
 *.swo
-CLAUDE.md
-README.md
-docs/
