@@ -5,7 +5,8 @@
   "main": "./gen/ts/index.js",
   "types": "./gen/ts/index.d.ts",
   "files": [
-    "gen/ts"
+    "gen/ts",
+    "dougtv"
   ],
   "scripts": {
     "build": "buf generate",

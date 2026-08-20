@@ -1,0 +1,65 @@
+syntax = "proto3";
+package dougtv.stream.v1;
+
+option go_package = "github.com/douglasedward/dougtv/packages/proto/gen/go/dougtv/stream/v1;streamv1";
+
+// StreamService is control's synchronous surface for the ingest tier.
+//
+// Every call here sits on the live publishing path, so each one has a
+// declared budget on the caller's side. ValidateStreamKey is the only
+// one that fails closed: a stream that cannot be authorised must not be
+// accepted. The session calls fail open — losing a session row is a
+// bookkeeping problem, and dropping a live broadcast to fix bookkeeping
+// is the wrong trade.
+service StreamService {
+  // Budget: 200ms. On timeout or error, ingest rejects the publish.
+  rpc ValidateStreamKey(ValidateStreamKeyRequest) returns (ValidateStreamKeyResponse);
+
+  // Budget: 500ms. On failure ingest keeps the stream and logs.
+  rpc StartSession(StartSessionRequest) returns (StartSessionResponse);
+
+  // Budget: 500ms. Best-effort; the session is closed by a sweeper if
+  // this never lands.
+  rpc EndSession(EndSessionRequest) returns (EndSessionResponse);
+}
+
+message ValidateStreamKeyRequest {
+  // The raw key as presented by the publisher. Never logged.
+  string stream_key = 1;
+}
+
+message ValidateStreamKeyResponse {
+  bool valid = 1;
+  // Set only when valid is true.
+  string channel_id = 2;
+  string channel_slug = 3;
+}
+
+message StartSessionRequest {
+  string channel_id = 1;
+  // Which ingest pod holds the publisher, e.g. the hostname.
+  string ingest_node = 2;
+}
+
+message StartSessionResponse {
+  string session_id = 1;
+}
+
+// Why a session stopped. Mirrored as a string union in control's
+// stream_session schema; the gRPC controller is the only place the two
+// are mapped.
+enum EndReason {
+  END_REASON_UNSPECIFIED = 0;
+  END_REASON_PUBLISHER_DISCONNECTED = 1;
+  END_REASON_IDLE_TIMEOUT = 2;
+  END_REASON_READ_TIMEOUT = 3;
+  END_REASON_DOWNSTREAM_FAILURE = 4;
+  END_REASON_SERVER_SHUTDOWN = 5;
+}
+
+message EndSessionRequest {
+  string session_id = 1;
+  EndReason reason = 2;
+}
+
+message EndSessionResponse {}
