@@ -15,13 +15,29 @@ import (
 	"os"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
 	"github.com/douglasedward/dougtv/packages/go/health"
 	"github.com/douglasedward/dougtv/packages/go/shutdown"
 	"github.com/douglasedward/dougtv/packages/go/telemetry"
+	"github.com/douglasedward/dougtv/services/edge/ingest/internal/auth"
 	"github.com/douglasedward/dougtv/services/edge/ingest/internal/config"
+	"github.com/douglasedward/dougtv/services/edge/ingest/internal/metrics"
+	"github.com/douglasedward/dougtv/services/edge/ingest/internal/pipeline"
+	"github.com/douglasedward/dougtv/services/edge/ingest/internal/rtmp"
+	"github.com/douglasedward/dougtv/services/edge/ingest/internal/session"
 )
 
 const serviceName = "ingest"
+
+// breakerThreshold and breakerCooldown govern how quickly ingest starts
+// refusing publishes outright once control stops answering.
+const (
+	breakerThreshold = 5
+	breakerCooldown  = 10 * time.Second
+)
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -57,14 +73,59 @@ func run() error {
 	// drained every publisher correctly exit non-zero.
 	teardown.AddNonCritical("telemetry", telemetryShutdown)
 
-	// 2. Health registry. Readiness deliberately gains no control check:
+	if err := metrics.Init(); err != nil {
+		return err
+	}
+
+	// 2. control client. grpc.NewClient does not dial eagerly, so an
+	//    unreachable control does not stop ingest from starting — it
+	//    makes publishes fail closed, which is the correct behaviour.
+	cc, err := grpc.NewClient(cfg.ControlAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
+	)
+	if err != nil {
+		return fmt.Errorf("dial control: %w", err)
+	}
+	teardown.Add("control-client", func(context.Context) error { return cc.Close() })
+
+	// Start connecting now rather than on the first publish. The 200ms
+	// budget is meant to cover an RPC on an established connection, not a
+	// cold dial — measured against a local control, the first call spends
+	// the whole budget on setup and the publish is rejected. In a cluster
+	// that means the first broadcaster after every rollout is refused.
+	// Connect() is non-blocking, so an unreachable control still does not
+	// stop ingest from starting; it just fails closed, as it should.
+	cc.Connect()
+
+	authClient := auth.New(cc, cfg.ControlTimeout, cfg.SessionTimeout,
+		auth.NewBreaker(breakerThreshold, breakerCooldown))
+
+	// 3. Health registry. Readiness deliberately has no control check:
 	//    ingest can serve a live stream without control, and failing
 	//    readiness on a control blip would pull every ingest pod out of
 	//    rotation at once.
 	reg := health.New()
 
-	// 3. HTTP server, registered last so it drains first. The RTMP
-	//    listener joins the sequence in Task 18.
+	// 4. RTMP server, registered before HTTP so it drains after it.
+	rtmpSrv := rtmp.NewServer(rtmp.Options{
+		Addr:               fmt.Sprintf(":%d", cfg.RTMPPort),
+		Auth:               authClient,
+		NewSink:            func(*session.Session) pipeline.Sink { return pipeline.DiscardSink{} },
+		BufferFrames:       cfg.PipelineBufferFrames,
+		IngestNode:         cfg.IngestNode,
+		IdleTimeout:        cfg.IdleTimeout,
+		PublishReadTimeout: cfg.PublishReadTimeout,
+		Logger:             slog.Default(),
+	})
+	if err := rtmpSrv.Listen(); err != nil {
+		return fmt.Errorf("listen rtmp: %w", err)
+	}
+	teardown.Add("rtmp-server", func(ctx context.Context) error {
+		return rtmpSrv.Shutdown(ctx)
+	})
+
+	// 5. HTTP server, registered last so it drains first.
 	mux := http.NewServeMux()
 	// Health endpoints are deliberately not traced: probe traffic would
 	// dominate the trace volume and tell us nothing.
@@ -81,10 +142,16 @@ func run() error {
 		return srv.Shutdown(ctx)
 	})
 
-	errCh := make(chan error, 1) // buffered: the goroutine must never block on exit
+	errCh := make(chan error, 2) // buffered: neither goroutine may block on exit
 	go func() {
 		slog.Info("listening", "addr", srv.Addr, "protocol", "http", "service", serviceName)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+	}()
+	go func() {
+		slog.Info("listening", "addr", rtmpSrv.Addr(), "protocol", "rtmp", "service", serviceName)
+		if err := rtmpSrv.Serve(); err != nil {
 			errCh <- err
 		}
 	}()
@@ -100,7 +167,7 @@ func run() error {
 			"drain_delay", cfg.DrainDelay.String())
 	}
 
-	// Fail readiness before closing the listener, then wait. Kubernetes
+	// Fail readiness before closing the listeners, then wait. Kubernetes
 	// only removes a pod from Service endpoints once a readiness probe
 	// fails, and that removal takes time to reach every kube-proxy.
 	reg.BeginDraining()
