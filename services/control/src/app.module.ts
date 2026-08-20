@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { HealthController } from './shared/health.controller';
 import { DatabaseModule } from './shared/database.module';
+import { TelemetryModule } from './telemetry.module';
 import { IdentityModule } from './modules/identity';
 import { ChannelModule } from './modules/channel';
 import { CatalogModule } from './modules/catalog';
@@ -25,6 +26,7 @@ import { AnalyticsApiModule } from './modules/analytics-api';
     WebhooksModule,
     JobsModule,
     AnalyticsApiModule,
+    TelemetryModule,
   ],
   controllers: [HealthController],
 })

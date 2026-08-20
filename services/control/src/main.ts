@@ -1,3 +1,5 @@
+// Must be first: auto-instrumentation patches modules at require time.
+import './telemetry';
 import { dirname, join } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { Transport, type MicroserviceOptions } from '@nestjs/microservices';
