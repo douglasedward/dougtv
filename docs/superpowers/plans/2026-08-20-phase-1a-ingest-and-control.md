@@ -128,6 +128,7 @@ Built first because `ingest`'s auth hop has nothing to call until it exists.
 ### Task 1: Drizzle wiring, the `identity` schema, and the integration-test harness
 
 **Files:**
+
 - Modify: `services/control/package.json`
 - Create: `services/control/drizzle.config.ts`
 - Create: `services/control/src/shared/env.ts`
@@ -142,6 +143,7 @@ Built first because `ingest`'s auth hop has nothing to call until it exists.
 - Test: `services/control/test/identity.int-spec.ts`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces:
   - `requireEnv(name: string): string`
@@ -502,6 +504,7 @@ git commit -m "feat(control): Drizzle wiring, identity schema and migration work
 ### Task 2: The `channel` module and stream-key validation
 
 **Files:**
+
 - Create: `services/control/src/modules/channel/schema.ts`
 - Create: `services/control/src/modules/channel/stream-key.ts`
 - Create: `services/control/src/modules/channel/channel.service.ts`
@@ -511,6 +514,7 @@ git commit -m "feat(control): Drizzle wiring, identity schema and migration work
 - Test: `services/control/src/modules/channel/stream-key.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `DATABASE` token and `Database` type (Task 1).
 - Produces:
   - `generateStreamKey(): string` — returns `dtv_` + 43 base64url chars
@@ -787,6 +791,7 @@ git commit -m "feat(control): channel module with hashed stream-key validation"
 ### Task 3: The `stream-session` module
 
 **Files:**
+
 - Create: `services/control/src/modules/stream-session/schema.ts`
 - Create: `services/control/src/modules/stream-session/stream-session.service.ts`
 - Modify: `services/control/src/modules/stream-session/stream-session.module.ts`
@@ -794,6 +799,7 @@ git commit -m "feat(control): channel module with hashed stream-key validation"
 - Test: `services/control/test/stream-session.int-spec.ts`
 
 **Interfaces:**
+
 - Consumes: `DATABASE`, `Database` (Task 1).
 - Produces:
   - `streamSessionSchema`, `sessions` (Drizzle table)
@@ -982,12 +988,7 @@ Replace `services/control/src/modules/stream-session/index.ts`:
 ```ts
 export { StreamSessionModule } from './stream-session.module';
 export { StreamSessionService } from './stream-session.service';
-export {
-  streamSessionSchema,
-  sessions,
-  type EndReason,
-  type Session,
-} from './schema';
+export { streamSessionSchema, sessions, type EndReason, type Session } from './schema';
 ```
 
 - [ ] **Step 6: Generate the migration and run the test**
@@ -1011,9 +1012,11 @@ git commit -m "feat(control): stream-session module with idempotent session clos
 ### Task 4: Enforce the cross-schema foreign-key ban
 
 **Files:**
+
 - Test: `services/control/test/schema-boundaries.int-spec.ts`
 
 **Interfaces:**
+
 - Consumes: `startPostgres` (Task 1), all three schemas (Tasks 1–3).
 - Produces: nothing importable. This task's deliverable is a guard.
 
@@ -1116,10 +1119,12 @@ git commit -m "test(control): fail the build on any cross-schema foreign key"
 ### Task 5: The `dougtv.stream.v1` contract
 
 **Files:**
+
 - Create: `packages/proto/dougtv/stream/v1/stream.proto`
 - Modify: `packages/proto/package.json`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces, for both Go and TypeScript consumers:
   - `StreamService.ValidateStreamKey(ValidateStreamKeyRequest) → ValidateStreamKeyResponse`
@@ -1244,6 +1249,7 @@ git commit -m "feat(proto): dougtv.stream.v1 contract for the ingest to control 
 ### Task 6: `control` serves gRPC, and readiness learns about Postgres
 
 **Files:**
+
 - Modify: `services/control/package.json`
 - Create: `services/control/src/modules/stream-session/stream.grpc.controller.ts`
 - Modify: `services/control/src/modules/stream-session/stream-session.module.ts`
@@ -1253,6 +1259,7 @@ git commit -m "feat(proto): dougtv.stream.v1 contract for the ingest to control 
 - Test: `services/control/test/stream-grpc.int-spec.ts`
 
 **Interfaces:**
+
 - Consumes: `ChannelService` (Task 2), `StreamSessionService` (Task 3), `PG_POOL` (Task 1), the proto (Task 5).
 - Produces:
   - a gRPC server on `GRPC_PORT` (default `50051`) speaking `dougtv.stream.v1.StreamService`
@@ -1279,7 +1286,9 @@ import { HealthController } from './health.controller';
 function poolThat(behaviour: 'works' | 'fails'): Pool {
   return {
     query: (): Promise<unknown> =>
-      behaviour === 'works' ? Promise.resolve({ rows: [{ '?column?': 1 }] }) : Promise.reject(new Error('ECONNREFUSED')),
+      behaviour === 'works'
+        ? Promise.resolve({ rows: [{ '?column?': 1 }] })
+        : Promise.reject(new Error('ECONNREFUSED')),
   } as unknown as Pool;
 }
 
@@ -1669,6 +1678,7 @@ git commit -m "feat(control): serve StreamService over gRPC and check Postgres i
 ### Task 7: `control` initialises OpenTelemetry
 
 **Files:**
+
 - Modify: `services/control/package.json`
 - Create: `services/control/src/telemetry.ts`
 - Create: `services/control/src/shared/telemetry.module.ts`
@@ -1677,6 +1687,7 @@ git commit -m "feat(control): serve StreamService over gRPC and check Postgres i
 - Test: `services/control/src/telemetry.spec.ts`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces:
   - `startTelemetry(): void` — idempotent, no-ops when already started
@@ -1685,7 +1696,7 @@ git commit -m "feat(control): serve StreamService over gRPC and check Postgres i
 
 **Scope note:** the spec's §4.4 pairs this with `POST /api/v1/playback-metrics`. That endpoint exists for the browser player, which Phase 1b builds, so only the SDK initialisation lands here. The endpoint is a Phase 1b task.
 
-**Why this task exists:** Phase 0 built the instrumentation template in Go and left the Node tier uninstrumented — `control` has zero OpenTelemetry dependencies today. The repository convention is that *every* service initialises telemetry, and the `ingest → control` hop is about to become the first cross-language call in the system. Without this, every trace dies at the service boundary.
+**Why this task exists:** Phase 0 built the instrumentation template in Go and left the Node tier uninstrumented — `control` has zero OpenTelemetry dependencies today. The repository convention is that _every_ service initialises telemetry, and the `ingest → control` hop is about to become the first cross-language call in the system. Without this, every trace dies at the service boundary.
 
 - [ ] **Step 1: Add dependencies**
 
@@ -1748,10 +1759,7 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-grpc';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { resourceFromAttributes } from '@opentelemetry/resources';
-import {
-  ATTR_SERVICE_NAME,
-  ATTR_SERVICE_VERSION,
-} from '@opentelemetry/semantic-conventions';
+import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
 
 const SERVICE_NAME = 'control';
 
@@ -1792,8 +1800,7 @@ export function startTelemetry(): void {
       getNodeAutoInstrumentations({
         // Probe traffic would dominate trace volume and tell us nothing.
         '@opentelemetry/instrumentation-http': {
-          ignoreIncomingRequestHook: (req) =>
-            req.url === '/healthz' || req.url === '/readyz',
+          ignoreIncomingRequestHook: (req) => req.url === '/healthz' || req.url === '/readyz',
         },
         // Noisy and useless here.
         '@opentelemetry/instrumentation-fs': { enabled: false },
@@ -1892,11 +1899,13 @@ git commit -m "feat(control): initialise OpenTelemetry and flush it on shutdown"
 ### Task 8: The seed CLI
 
 **Files:**
+
 - Create: `services/control/src/cli/seed.ts`
 - Modify: `services/control/package.json`
 - Test: `services/control/test/seed.int-spec.ts`
 
 **Interfaces:**
+
 - Consumes: `Database`, `users`, `channels`, `generateStreamKey`, `hashStreamKey`.
 - Produces: `seedChannel(db: Database, handle: string, slug: string): Promise<{ userId: string; channelId: string; streamKey: string }>`
 
@@ -1927,10 +1936,7 @@ describe('seedChannel', () => {
 
     expect(result.streamKey).toMatch(/^dtv_[A-Za-z0-9_-]{43}$/);
 
-    const [channel] = await pg.db
-      .select()
-      .from(channels)
-      .where(eq(channels.id, result.channelId));
+    const [channel] = await pg.db.select().from(channels).where(eq(channels.id, result.channelId));
 
     expect(channel.slug).toBe('douglas');
     expect(channel.userId).toBe(result.userId);
@@ -1944,10 +1950,7 @@ describe('seedChannel', () => {
     expect(second.channelId).toBe(first.channelId);
     expect(second.streamKey).not.toBe(first.streamKey);
 
-    const [channel] = await pg.db
-      .select()
-      .from(channels)
-      .where(eq(channels.id, first.channelId));
+    const [channel] = await pg.db.select().from(channels).where(eq(channels.id, first.channelId));
     expect(channel.streamKeyHash).toBe(hashStreamKey(second.streamKey));
   });
 });
@@ -1989,18 +1992,13 @@ export async function seedChannel(
   slug: string,
 ): Promise<SeededChannel> {
   const existingUsers = await db.select().from(users).where(eq(users.handle, handle)).limit(1);
-  const user =
-    existingUsers.at(0) ?? (await db.insert(users).values({ handle }).returning()).at(0);
+  const user = existingUsers.at(0) ?? (await db.insert(users).values({ handle }).returning()).at(0);
   if (!user) throw new Error('seed: failed to create user');
 
   const streamKey = generateStreamKey();
   const streamKeyHash = hashStreamKey(streamKey);
 
-  const existingChannels = await db
-    .select()
-    .from(channels)
-    .where(eq(channels.slug, slug))
-    .limit(1);
+  const existingChannels = await db.select().from(channels).where(eq(channels.slug, slug)).limit(1);
 
   const existing = existingChannels.at(0);
   if (existing) {
@@ -2085,6 +2083,7 @@ RTMP is built bottom-up: encoding primitives, then framing, then commands, then 
 ### Task 9: Extract `envcfg`, then scaffold `ingest` from the Phase 0 template
 
 **Files:**
+
 - Create: `packages/go/envcfg/envcfg.go`
 - Create: `packages/go/envcfg/envcfg_test.go`
 - Modify: `services/edge/ws-gateway/internal/config/config.go`
@@ -2093,6 +2092,7 @@ RTMP is built bottom-up: encoding primitives, then framing, then commands, then 
 - Create: `services/edge/ingest/cmd/ingest/main.go`
 
 **Interfaces:**
+
 - Consumes: `packages/go/{telemetry,health,shutdown}`.
 - Produces:
   - `envcfg.IntOr(key string, fallback int) (int, error)`
@@ -2645,10 +2645,12 @@ git commit -m "feat(ingest): service skeleton on the shared telemetry, health an
 ### Task 10: AMF0 encoding and decoding
 
 **Files:**
+
 - Create: `services/edge/ingest/internal/amf/amf0.go`
 - Test: `services/edge/ingest/internal/amf/amf0_test.go`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces:
   - `type Value any` — decoded as `float64`, `bool`, `string`, `Object`, `[]Value`, or `nil`
@@ -3155,6 +3157,7 @@ git commit -m "feat(ingest): AMF0 decoder and encoder for RTMP command messages"
 ### Task 11: The handshake
 
 **Files:**
+
 - Create: `services/edge/ingest/internal/rtmp/handshake.go`
 - Test: `services/edge/ingest/internal/rtmp/handshake_test.go`
 - Create: `services/edge/ingest/internal/rtmp/testdata/capture.go` (build-tagged `ignore`)
@@ -3162,6 +3165,7 @@ git commit -m "feat(ingest): AMF0 decoder and encoder for RTMP command messages"
 - Create: `services/edge/ingest/internal/rtmp/testdata/ffmpeg_c0c1.bin`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces: `func Handshake(rw io.ReadWriter) error`
 
@@ -3474,10 +3478,12 @@ git commit -m "feat(ingest): RTMP simple handshake with real-encoder fixtures"
 ### Task 12: Chunk stream decoding
 
 **Files:**
+
 - Create: `services/edge/ingest/internal/rtmp/chunk.go`
 - Test: `services/edge/ingest/internal/rtmp/chunk_test.go`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces:
   - `type Message struct { Timestamp uint32; TypeID uint8; StreamID uint32; Payload []byte }`
@@ -3948,10 +3954,12 @@ git commit -m "feat(ingest): RTMP chunk stream decoding with bounded allocation"
 ### Task 13: Writing chunks, protocol control messages, and the acknowledgement window
 
 **Files:**
+
 - Create: `services/edge/ingest/internal/rtmp/control.go`
 - Test: `services/edge/ingest/internal/rtmp/control_test.go`
 
 **Interfaces:**
+
 - Consumes: `Message`, message type constants (Task 12).
 - Produces:
   - `func NewChunkWriter(w io.Writer) *ChunkWriter`
@@ -4402,10 +4410,12 @@ git commit -m "feat(ingest): chunk writer, protocol control messages and the ack
 ### Task 14: The publish session state machine
 
 **Files:**
+
 - Create: `services/edge/ingest/internal/session/session.go`
 - Test: `services/edge/ingest/internal/session/session_test.go`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces:
   - `type State int` with `StateHandshaking`, `StateConnected`, `StatePublishing`, `StateDraining`, `StateClosed`, and `String()`
@@ -4686,6 +4696,7 @@ git commit -m "feat(ingest): publish session state machine with idempotent close
 ### Task 15: Metrics, and the fail-closed `control` client
 
 **Files:**
+
 - Create: `services/edge/ingest/internal/metrics/metrics.go`
 - Create: `services/edge/ingest/internal/auth/breaker.go`
 - Create: `services/edge/ingest/internal/auth/auth.go`
@@ -4693,6 +4704,7 @@ git commit -m "feat(ingest): publish session state machine with idempotent close
 - Test: `services/edge/ingest/internal/auth/auth_test.go`
 
 **Interfaces:**
+
 - Consumes: `streamv1` (Task 5), `session.EndReason` (Task 14).
 - Produces:
   - `metrics.Init() error`, and instruments `metrics.SessionsActive`, `metrics.PublishRejected`, `metrics.FramesDropped`, `metrics.ControlCallDuration`
@@ -5357,11 +5369,13 @@ git commit -m "feat(ingest): fail-closed control client with a circuit breaker a
 ### Task 16: The bounded pipeline
 
 **Files:**
+
 - Create: `services/edge/ingest/internal/pipeline/sink.go`
 - Create: `services/edge/ingest/internal/pipeline/pipeline.go`
 - Test: `services/edge/ingest/internal/pipeline/pipeline_test.go`
 
 **Interfaces:**
+
 - Consumes: `metrics` (Task 15).
 - Produces:
   - `type FrameKind uint8` with `KindAudio`, `KindVideo`, `KindMetadata`
@@ -5836,10 +5850,12 @@ git commit -m "feat(ingest): bounded frame pipeline that drops to the next keyfr
 ### Task 17: Command messages — connect, createStream, publish
 
 **Files:**
+
 - Create: `services/edge/ingest/internal/rtmp/command.go`
 - Test: `services/edge/ingest/internal/rtmp/command_test.go`
 
 **Interfaces:**
+
 - Consumes: `amf` (Task 10), `ChunkWriter` (Task 13).
 - Produces:
   - `type Command struct { Name string; TransactionID float64; Args []amf.Value }`
@@ -6251,12 +6267,14 @@ git commit -m "feat(ingest): RTMP command decoding and connect/publish responses
 ### Task 18: The connection loop and the RTMP server
 
 **Files:**
+
 - Create: `services/edge/ingest/internal/rtmp/conn.go`
 - Create: `services/edge/ingest/internal/rtmp/server.go`
 - Test: `services/edge/ingest/internal/rtmp/server_test.go`
 - Modify: `services/edge/ingest/cmd/ingest/main.go`
 
 **Interfaces:**
+
 - Consumes: everything from Tasks 10–17.
 - Produces:
   - `type Authenticator interface { ValidateStreamKey(context.Context, string) (auth.Channel, error); StartSession(context.Context, string, string) (string, error); EndSession(context.Context, string, session.EndReason) error }`
@@ -7341,6 +7359,7 @@ git commit -m "feat(ingest): RTMP connection loop, server lifecycle and main wir
 ### Task 19: Image, manifests, and the RTMP port
 
 **Files:**
+
 - Create: `services/edge/ingest/Dockerfile`
 - Create: `infra/k8s/base/postgres.yaml`
 - Modify: `infra/k8s/base/kustomization.yaml`
@@ -7352,6 +7371,7 @@ git commit -m "feat(ingest): RTMP connection loop, server lifecycle and main wir
 - Modify: `.env.example`
 
 **Interfaces:**
+
 - Consumes: the `ingest` binary (Task 18), `control`'s existing Dockerfile.
 - Produces: `make deploy-control`, `make deploy-ingest`, `make migrate`, `make run-ingest`, `make test-int`.
 
@@ -7793,11 +7813,11 @@ resources:
 In `infra/k3d/cluster.yaml`, add to `ports`:
 
 ```yaml
-  # RTMP. Phase 0 only ever exposed HTTP; a broadcaster on the host
-  # reaches the ingest Service through this mapping.
-  - port: 1935:1935
-    nodeFilters:
-      - loadbalancer
+# RTMP. Phase 0 only ever exposed HTTP; a broadcaster on the host
+# reaches the ingest Service through this mapping.
+- port: 1935:1935
+  nodeFilters:
+    - loadbalancer
 ```
 
 **This requires recreating the cluster** — k3d port mappings are fixed at creation:
@@ -7912,12 +7932,14 @@ git commit -m "feat(infra): deploy control and ingest, expose RTMP on 1935"
 ### Task 20: The end-to-end publish test, and CI
 
 **Files:**
+
 - Create: `scripts/stream-test.sh`
 - Modify: `Makefile`
 - Modify: `.github/workflows/ci.yml`
 - Modify: `.github/workflows/deploy-smoke.yml`
 
 **Interfaces:**
+
 - Consumes: everything.
 - Produces: `make stream-test` — the Phase 1a exit criterion as an executable assertion.
 
@@ -8038,30 +8060,30 @@ If the publish hangs at roughly ninety seconds on a longer `DURATION`, the ackno
 In `.github/workflows/ci.yml`, add a job. GitHub's `ubuntu-latest` runners have Docker, which is what testcontainers needs:
 
 ```yaml
-  integration:
-    name: Integration tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @dougtv/proto build
-      # Real Postgres via testcontainers: the schema-boundary guard and
-      # the gRPC surface are only meaningful against the real thing.
-      - run: pnpm --filter @dougtv/control test:int
+integration:
+  name: Integration tests
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
+    - uses: pnpm/action-setup@v4
+      with:
+        version: 9.15.0
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile
+    - run: pnpm --filter @dougtv/proto build
+    # Real Postgres via testcontainers: the schema-boundary guard and
+    # the gRPC surface are only meaningful against the real thing.
+    - run: pnpm --filter @dougtv/control test:int
 ```
 
 Also add `ingest` to whichever job builds images, mirroring the ws-gateway step:
 
 ```yaml
-      - name: Build ingest image
-        run: docker build -f services/edge/ingest/Dockerfile -t ingest:ci .
+- name: Build ingest image
+  run: docker build -f services/edge/ingest/Dockerfile -t ingest:ci .
 ```
 
 - [ ] **Step 5: Extend the smoke workflow**
@@ -8069,38 +8091,38 @@ Also add `ingest` to whichever job builds images, mirroring the ws-gateway step:
 In `.github/workflows/deploy-smoke.yml`, after the existing ws-gateway deploy and trace assertion, add:
 
 ```yaml
-      - name: Deploy control and ingest
-        run: |
-          make deploy-control
-          make deploy-ingest
+- name: Deploy control and ingest
+  run: |
+    make deploy-control
+    make deploy-ingest
 
-      - name: Seed a channel
-        id: seed
-        run: |
-          kubectl -n dougtv delete job control-seed --ignore-not-found
-          kubectl -n dougtv run control-seed \
-            --image=k3d-dougtv-registry:5000/control:dev \
-            --restart=Never --attach --rm --quiet \
-            --env="DATABASE_URL=postgres://dougtv:dougtv@postgres.dougtv.svc.cluster.local:5432/dougtv" \
-            --command -- node dist/cli/seed.js smoke smoke > seed.txt
-          echo "key=$(awk '/key/ {print $3}' seed.txt)" >> "$GITHUB_OUTPUT"
+- name: Seed a channel
+  id: seed
+  run: |
+    kubectl -n dougtv delete job control-seed --ignore-not-found
+    kubectl -n dougtv run control-seed \
+      --image=k3d-dougtv-registry:5000/control:dev \
+      --restart=Never --attach --rm --quiet \
+      --env="DATABASE_URL=postgres://dougtv:dougtv@postgres.dougtv.svc.cluster.local:5432/dougtv" \
+      --command -- node dist/cli/seed.js smoke smoke > seed.txt
+    echo "key=$(awk '/key/ {print $3}' seed.txt)" >> "$GITHUB_OUTPUT"
 
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+- name: Install ffmpeg
+  run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
-      - name: Publish and assert the session was recorded
-        env:
-          STREAM_KEY: ${{ steps.seed.outputs.key }}
-        run: |
-          kubectl -n dougtv port-forward svc/ingest 1935:1935 8080:8080 &
-          kubectl -n dougtv port-forward svc/postgres 5432:5432 &
-          sleep 5
-          ./scripts/stream-test.sh
+- name: Publish and assert the session was recorded
+  env:
+    STREAM_KEY: ${{ steps.seed.outputs.key }}
+  run: |
+    kubectl -n dougtv port-forward svc/ingest 1935:1935 8080:8080 &
+    kubectl -n dougtv port-forward svc/postgres 5432:5432 &
+    sleep 5
+    ./scripts/stream-test.sh
 
-      - name: Assert an ingest trace reached Tempo
-        run: |
-          # Tempo's query API is on 3200. 3100 is Loki's port.
-          ./infra/observability/smoke-trace.sh ingest
+- name: Assert an ingest trace reached Tempo
+  run: |
+    # Tempo's query API is on 3200. 3100 is Loki's port.
+    ./infra/observability/smoke-trace.sh ingest
 ```
 
 **Check `smoke-trace.sh` before writing that last step** — if it hardcodes `ws-gateway` rather than taking a service name argument, parameterise it and keep the existing call site working by defaulting to `ws-gateway`.
@@ -8121,11 +8143,13 @@ Expected: both workflows green. Do not claim CI passes until `gh run watch` says
 ### Task 21: Record what Phase 1a measured
 
 **Files:**
+
 - Create: `docs/phase-1a-results.md`
 - Modify: `CLAUDE.md`
 - Modify: `README.md`
 
 **Interfaces:**
+
 - Consumes: everything.
 - Produces: the written record that lets Phase 1b start from evidence.
 
@@ -8161,20 +8185,20 @@ drop counter is observable under a deliberately stalled consumer.
 
 ## What was measured
 
-| Measurement | Value | Budget | Verdict |
-| --- | --- | --- | --- |
-| `ValidateStreamKey` p50 | | — | |
-| `ValidateStreamKey` p99 | | 200 ms | |
-| Time to reject an invalid key | | 200 ms | |
-| Frames dropped at `PIPELINE_BUFFER_FRAMES=8`, 1080p30 | | — | |
-| Frames dropped at the default 256 | | — | |
+| Measurement                                           | Value | Budget | Verdict |
+| ----------------------------------------------------- | ----- | ------ | ------- |
+| `ValidateStreamKey` p50                               |       | —      |         |
+| `ValidateStreamKey` p99                               |       | 200 ms |         |
+| Time to reject an invalid key                         |       | 200 ms |         |
+| Frames dropped at `PIPELINE_BUFFER_FRAMES=8`, 1080p30 |       | —      |         |
+| Frames dropped at the default 256                     |       | —      |         |
 
 ## Encoders verified
 
 | Encoder | Version | Result |
-| --- | --- | --- |
-| OBS | | |
-| ffmpeg | | |
+| ------- | ------- | ------ |
+| OBS     |         |        |
+| ffmpeg  |         |        |
 
 ## What broke first
 

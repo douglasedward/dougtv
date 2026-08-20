@@ -18,13 +18,13 @@ The parent spec's exit criterion stands unchanged: **OBS pushes to the server, v
 
 Five decisions were settled in brainstorming and are recorded here because each one closes off alternatives that would otherwise look reasonable to a future reader.
 
-| Decision | Chosen | Rejected, and why |
-| --- | --- | --- |
-| RTMP depth | **Hand-rolled from the specification** — handshake, chunk stream, AMF0, FLV reassembly | A library (`yutopp/go-rtmp`) would have solved the wire and left the lifecycle work; an off-the-shelf server (SRS, nginx-rtmp) would have handed the depth tier's first service to someone else's binary |
-| `ingest` → `transcoder` handoff | **Client-streaming gRPC with a bounded buffer** | An in-process ffmpeg subprocess would leave `transcoder` unbuilt with no later phase to house it; an object-store handoff would put a storage round trip in the latency path |
-| `control` scope | **Seeded channel, real session lifecycle, no login** | Full auth is CRUD the parent spec says teaches nothing after the second instance; static-config keys would leave the fail-closed hop unexercised |
-| Persistence | **Drizzle ORM + drizzle-kit** | TypeORM's entity decorators make cross-module relations trivial to write by accident; hand-written SQL repositories cost the most code per table |
-| Delivery | **`transcoder` writes HLS directly to MinIO** | A local-disk origin service is not in the seven-service topology and earns nothing on a single node; proxying through Next.js taxes every latency reading |
+| Decision                        | Chosen                                                                                 | Rejected, and why                                                                                                                                                                                        |
+| ------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RTMP depth                      | **Hand-rolled from the specification** — handshake, chunk stream, AMF0, FLV reassembly | A library (`yutopp/go-rtmp`) would have solved the wire and left the lifecycle work; an off-the-shelf server (SRS, nginx-rtmp) would have handed the depth tier's first service to someone else's binary |
+| `ingest` → `transcoder` handoff | **Client-streaming gRPC with a bounded buffer**                                        | An in-process ffmpeg subprocess would leave `transcoder` unbuilt with no later phase to house it; an object-store handoff would put a storage round trip in the latency path                             |
+| `control` scope                 | **Seeded channel, real session lifecycle, no login**                                   | Full auth is CRUD the parent spec says teaches nothing after the second instance; static-config keys would leave the fail-closed hop unexercised                                                         |
+| Persistence                     | **Drizzle ORM + drizzle-kit**                                                          | TypeORM's entity decorators make cross-module relations trivial to write by accident; hand-written SQL repositories cost the most code per table                                                         |
+| Delivery                        | **`transcoder` writes HLS directly to MinIO**                                          | A local-disk origin service is not in the seven-service topology and earns nothing on a single node; proxying through Next.js taxes every latency reading                                                |
 
 **Consequence:** hand-rolled RTMP and a real cross-service media stream are each substantial bodies of work. Phase 1 is therefore decomposed into **two implementation plans**, each with its own measured exit. This amends the parent spec's one-plan-per-phase convention, deliberately and only for this phase. See §9.
 
@@ -46,13 +46,13 @@ OBS ──RTMP/1935──> ingest ──gRPC stream──> transcoder ──PUT�
 
 Three deployables change or appear, plus one new piece of infrastructure.
 
-| Component | Path | Status |
-| --- | --- | --- |
-| `ingest` | `services/edge/ingest` | New — Go |
-| `transcoder` | `services/media/transcoder` | New — Go |
-| `control` | `services/control` | Extended — gains gRPC, Drizzle, three real modules |
-| `apps/web` | `apps/web` | Extended — player route |
-| MinIO | `infra/compose`, `infra/k8s` | New infrastructure |
+| Component    | Path                         | Status                                             |
+| ------------ | ---------------------------- | -------------------------------------------------- |
+| `ingest`     | `services/edge/ingest`       | New — Go                                           |
+| `transcoder` | `services/media/transcoder`  | New — Go                                           |
+| `control`    | `services/control`           | Extended — gains gRPC, Drizzle, three real modules |
+| `apps/web`   | `apps/web`                   | Extended — player route                            |
+| MinIO        | `infra/compose`, `infra/k8s` | New infrastructure                                 |
 
 Two hops carry the phase's learning weight, and both are firsts for this codebase:
 
@@ -133,11 +133,11 @@ Sophisticated backpressure — adaptive strategies, per-client policy, load shed
 
 **One ffmpeg process per session, not three.** Decode once, then `split` → `scale` → encode three renditions in a single invocation. Three processes would decode the same input three times.
 
-| Rendition | Resolution | Video bitrate | Audio |
-| --- | --- | --- | --- |
-| 1080p | 1920×1080 | 4.5 Mbps | AAC 128k |
-| 720p | 1280×720 | 2.5 Mbps | AAC 128k |
-| 480p | 854×480 | 1.0 Mbps | AAC 96k |
+| Rendition | Resolution | Video bitrate | Audio    |
+| --------- | ---------- | ------------- | -------- |
+| 1080p     | 1920×1080  | 4.5 Mbps      | AAC 128k |
+| 720p      | 1280×720   | 2.5 Mbps      | AAC 128k |
+| 480p      | 854×480    | 1.0 Mbps      | AAC 96k  |
 
 H.264, 2-second segments, keyframe interval pinned to the segment duration so variants are switchable without artefacts.
 
@@ -220,7 +220,7 @@ A seeding CLI creates a user, a channel, and prints the stream key once. That is
 
 `transcoder` writes a master playlist with three variants plus per-rendition media playlists and segments into a MinIO bucket. `apps/web` gains a player route using **hls.js**, pointed at the bucket, with a quality selector exposing the three renditions and ABR left on by default.
 
-**Plain HLS, not LL-HLS.** Two-second segments and a three-segment playlist put glass-to-glass in the 6–10 second range. Low-latency HLS with partial segments is a phase of its own. The exit criterion requires latency to be *measured and documented*, not minimised — an honest 8 seconds with a breakdown accounting for every second is worth more than a fragile 3.
+**Plain HLS, not LL-HLS.** Two-second segments and a three-segment playlist put glass-to-glass in the 6–10 second range. Low-latency HLS with partial segments is a phase of its own. The exit criterion requires latency to be _measured and documented_, not minimised — an honest 8 seconds with a breakdown accounting for every second is worth more than a fragile 3.
 
 MinIO needs a CORS configuration and a publicly readable bucket for the player to fetch directly. Both are committed as configuration, not applied by hand.
 
@@ -242,13 +242,13 @@ This is what makes the delivery decision in §Context defensible: if the MinIO P
 
 ## 7. Testing
 
-| Layer | Approach |
-| --- | --- |
-| RTMP decoding | Byte fixtures captured once from real OBS and `ffmpeg -f flv` sessions, driven through table tests. Converts encoder compatibility from a manual ritual into `go test`. |
-| `control` persistence | testcontainers against real Postgres. No mocked database. |
-| Upload path | testcontainers against real MinIO. The interesting failures are real ones. |
-| Schema discipline | `information_schema` assertion that no foreign key crosses a schema boundary (§4.1). |
-| End to end | `make stream-test`: ffmpeg publishes a synthetic `lavfi` timecode source to `ingest`; the test asserts segments land in MinIO, the master playlist parses, and all three variants are present. Runs without OBS, so CI can run it. |
+| Layer                 | Approach                                                                                                                                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RTMP decoding         | Byte fixtures captured once from real OBS and `ffmpeg -f flv` sessions, driven through table tests. Converts encoder compatibility from a manual ritual into `go test`.                                                            |
+| `control` persistence | testcontainers against real Postgres. No mocked database.                                                                                                                                                                          |
+| Upload path           | testcontainers against real MinIO. The interesting failures are real ones.                                                                                                                                                         |
+| Schema discipline     | `information_schema` assertion that no foreign key crosses a schema boundary (§4.1).                                                                                                                                               |
+| End to end            | `make stream-test`: ffmpeg publishes a synthetic `lavfi` timecode source to `ingest`; the test asserts segments land in MinIO, the master playlist parses, and all three variants are present. Runs without OBS, so CI can run it. |
 
 ---
 
@@ -282,10 +282,10 @@ The parent spec requires one per phase. Phase 1's:
 
 ## 9. Decomposition into two plans
 
-| Plan | Scope | Exit measurement |
-| --- | --- | --- |
-| **1a — Ingest and control** | Drizzle, migrations, the three modules, the gRPC hop, hand-rolled RTMP, session lifecycle, TCP/1935 exposure | OBS publishes and holds a stable session; a wrong key is rejected in under 200 ms with the rejection metered and logged; the drop counter is observable under a deliberately stalled consumer |
-| **1b — Transcode and delivery** | `transcoder`, the ffmpeg ladder, MinIO, the hls.js player, latency instrumentation, the chaos exercise | The parent spec's criterion: OBS to browser at three renditions, glass-to-glass measured, with a per-stage breakdown |
+| Plan                            | Scope                                                                                                        | Exit measurement                                                                                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1a — Ingest and control**     | Drizzle, migrations, the three modules, the gRPC hop, hand-rolled RTMP, session lifecycle, TCP/1935 exposure | OBS publishes and holds a stable session; a wrong key is rejected in under 200 ms with the rejection metered and logged; the drop counter is observable under a deliberately stalled consumer |
+| **1b — Transcode and delivery** | `transcoder`, the ffmpeg ladder, MinIO, the hls.js player, latency instrumentation, the chaos exercise       | The parent spec's criterion: OBS to browser at three renditions, glass-to-glass measured, with a per-stage breakdown                                                                          |
 
 1a is a usable artifact on its own — a working RTMP server with authenticated, recorded sessions — and it de-risks 1b by proving the phase's largest unknown before any ffmpeg work begins.
 

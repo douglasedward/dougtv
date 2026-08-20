@@ -46,6 +46,26 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  integration:
+    name: Integration — control against real Postgres
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # control's gRPC transport loads the .proto at runtime, and the
+      # integration tests resolve it through the package.
+      - run: pnpm --filter @dougtv/proto build
+      # Real Postgres via testcontainers. The schema-boundary guard and
+      # the gRPC surface are only meaningful against the real thing.
+      - run: pnpm --filter @dougtv/control test:int
+
   proto:
     name: Proto — lint and breaking-change check
     runs-on: ubuntu-latest
@@ -79,6 +99,8 @@ jobs:
         include:
           - name: ws-gateway
             dockerfile: services/edge/ws-gateway/Dockerfile
+          - name: ingest
+            dockerfile: services/edge/ingest/Dockerfile
           - name: control
             dockerfile: services/control/Dockerfile
           - name: web

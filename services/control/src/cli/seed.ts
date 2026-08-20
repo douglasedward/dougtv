@@ -25,18 +25,13 @@ export async function seedChannel(
   slug: string,
 ): Promise<SeededChannel> {
   const existingUsers = await db.select().from(users).where(eq(users.handle, handle)).limit(1);
-  const user =
-    existingUsers.at(0) ?? (await db.insert(users).values({ handle }).returning()).at(0);
+  const user = existingUsers.at(0) ?? (await db.insert(users).values({ handle }).returning()).at(0);
   if (!user) throw new Error('seed: failed to create user');
 
   const streamKey = generateStreamKey();
   const streamKeyHash = hashStreamKey(streamKey);
 
-  const existingChannels = await db
-    .select()
-    .from(channels)
-    .where(eq(channels.slug, slug))
-    .limit(1);
+  const existingChannels = await db.select().from(channels).where(eq(channels.slug, slug)).limit(1);
 
   const existing = existingChannels.at(0);
   if (existing) {

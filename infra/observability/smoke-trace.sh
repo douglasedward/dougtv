@@ -1,19 +1,26 @@
 #!/usr/bin/env bash
-# Phase 0 exit criterion: a request to ws-gateway produces a trace that
-# is queryable in Tempo. Used locally via `make smoke` and by CI.
+# Asserts that a service's traces are queryable in Tempo.
+#
+# With no argument this is the Phase 0 exit criterion: a request to
+# ws-gateway produces a trace. With a service name it asserts that
+# service's traces instead and generates no traffic of its own, because
+# the caller has already produced it — an RTMP publish, for instance,
+# cannot be driven by curl.
 set -euo pipefail
 
 NS_APP=dougtv
 NS_OBS=observability
-SERVICE_NAME=ws-gateway
+SERVICE_NAME="${1:-ws-gateway}"
 
-echo "==> Waiting for ws-gateway to be ready"
-kubectl -n "$NS_APP" rollout status deploy/ws-gateway --timeout=120s
+if [ "$SERVICE_NAME" = "ws-gateway" ]; then
+  echo "==> Waiting for ws-gateway to be ready"
+  kubectl -n "$NS_APP" rollout status deploy/ws-gateway --timeout=120s
 
-echo "==> Generating traffic"
-kubectl -n "$NS_APP" run smoke-curl --rm -i --restart=Never --quiet \
-  --image=curlimages/curl:latest -- \
-  sh -c 'for i in $(seq 1 20); do curl -sf http://ws-gateway.dougtv.svc.cluster.local:8080/api/v1/ping >/dev/null; done; echo generated'
+  echo "==> Generating traffic"
+  kubectl -n "$NS_APP" run smoke-curl --rm -i --restart=Never --quiet \
+    --image=curlimages/curl:latest -- \
+    sh -c 'for i in $(seq 1 20); do curl -sf http://ws-gateway.dougtv.svc.cluster.local:8080/api/v1/ping >/dev/null; done; echo generated'
+fi
 
 echo "==> Waiting for the batch span processor to flush"
 sleep 15

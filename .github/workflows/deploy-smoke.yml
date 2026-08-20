@@ -71,6 +71,38 @@ jobs:
             exit 1
           fi
 
+      - name: Deploy control and ingest
+        run: |
+          make deploy-control
+          make deploy-ingest
+
+      - name: Seed a channel
+        id: seed
+        run: |
+          kubectl -n dougtv delete pod control-seed --ignore-not-found
+          kubectl -n dougtv run control-seed \
+            --image=k3d-dougtv-registry:5000/control:dev \
+            --restart=Never --attach --rm --quiet \
+            --overrides='{"spec":{"containers":[{"name":"control-seed","image":"k3d-dougtv-registry:5000/control:dev","imagePullPolicy":"IfNotPresent","command":["node","dist/cli/seed.js","smoke","smoke"],"envFrom":[{"secretRef":{"name":"control-database"}}]}]}}' \
+            > seed.txt
+          echo "key=$(awk '/key/ {print $3}' seed.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Install ffmpeg and psql
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg postgresql-client
+
+      - name: Publish and assert the session was recorded
+        env:
+          STREAM_KEY: ${{ steps.seed.outputs.key }}
+        run: |
+          kubectl -n dougtv port-forward svc/ingest 1935:1935 8080:8080 &
+          kubectl -n dougtv port-forward svc/postgres 5432:5432 &
+          # Give the forwards time to establish before ffmpeg dials.
+          sleep 8
+          ./scripts/stream-test.sh
+
+      - name: Assert an ingest trace reached Tempo
+        run: ./infra/observability/smoke-trace.sh ingest
+
       - name: Dump diagnostics on failure
         if: failure()
         run: |

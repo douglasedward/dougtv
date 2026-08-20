@@ -20,10 +20,7 @@ describe('seedChannel', () => {
 
     expect(result.streamKey).toMatch(/^dtv_[A-Za-z0-9_-]{43}$/);
 
-    const [channel] = await pg.db
-      .select()
-      .from(channels)
-      .where(eq(channels.id, result.channelId));
+    const [channel] = await pg.db.select().from(channels).where(eq(channels.id, result.channelId));
 
     expect(channel.slug).toBe('douglas');
     expect(channel.userId).toBe(result.userId);
@@ -37,10 +34,7 @@ describe('seedChannel', () => {
     expect(second.channelId).toBe(first.channelId);
     expect(second.streamKey).not.toBe(first.streamKey);
 
-    const [channel] = await pg.db
-      .select()
-      .from(channels)
-      .where(eq(channels.id, first.channelId));
+    const [channel] = await pg.db.select().from(channels).where(eq(channels.id, first.channelId));
     expect(channel.streamKeyHash).toBe(hashStreamKey(second.streamKey));
   });
 });
