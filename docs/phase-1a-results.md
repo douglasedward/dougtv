@@ -3,6 +3,7 @@
 **Date:** 2026-08-20
 **Plan:** `docs/superpowers/plans/2026-08-20-phase-1a-ingest-and-control.md`
 **Spec:** `docs/superpowers/specs/2026-08-20-phase-1-media-pipeline-design.md`
+**Method:** [`measuring-phase-1a.md`](measuring-phase-1a.md) — how each number below was produced, and what it does not cover
 
 **Exit criterion:** OBS publishes and holds a stable session; a wrong key is rejected in under 200 ms with the rejection metered and logged; the drop counter is observable under a deliberately stalled consumer.
 
