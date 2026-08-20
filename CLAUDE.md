@@ -50,6 +50,9 @@ These were argued through deliberately. Reversing one needs a reason, not a pref
 - **No unbounded queues.** Every buffer declares a capacity and a documented policy for what happens when it fills. Unbounded Go channels turn a slow consumer into an OOM twenty minutes later and hide the backpressure decision that is the point of the project.
 - **One writer per store.** Postgres ← `control`; ClickHouse ← `analytics/ingest`; Redis is ephemeral only, never authoritative; Meilisearch is derived from events, never written directly.
 - **Every synchronous dependency declares a timeout, a breaker, and a failure direction.** `ingest → control` key validation fails **closed**; `chat → moderation` fails **open** at 25ms; `ws-gateway → chat` presence fails **open**. Getting this per-dependency call right is most of what designing for partial failure means.
+- **Database migrations run as a Kubernetes `Job` before rollout, never as an init container.** An init container runs once per replica, so N replicas race the same migration on every restart.
+- **Stream keys are hashed with SHA-256, not a password KDF.** A 32-byte random bearer token has no dictionary to attack, and argon2 would spend most of ingest's 200 ms budget on every publish. Password hashing arrives with passwords.
+- **Every gRPC client calls `cc.Connect()` at startup.** `grpc.NewClient` dials lazily, so without it the first RPC pays connection establishment inside its timeout budget — which rejected the first broadcaster after every rollout until it was found.
 - **Integration tests use real infrastructure (testcontainers), not mocks.** A mocked NATS encodes beliefs about JetStream; discovering those beliefs are wrong is the point.
 - **Phase exit criteria are measurements, not features.** "Chat works" is not a checkpoint; "10k connections, p99 published, postmortem of the first failure" is.
 - Conventional Commits. Commit after each plan task.
@@ -68,12 +71,13 @@ On SIGTERM, `main.go` does this in order, and each step exists for a reason:
 
 ## Phases
 
-Work follows the live-stream path. Each phase gets its own implementation plan written just before it starts.
+Work follows the live-stream path. Each phase gets its own implementation plan written just before it starts. **Phase 1 is split into two plans** — hand-rolled RTMP and the cross-service media stream are each substantial — which is a deliberate amendment to the one-plan-per-phase convention, for this phase only.
 
 | Phase | Scope                                                   | Exit criterion                                           | Status  |
 | ----- | ------------------------------------------------------- | -------------------------------------------------------- | ------- |
 | 0     | Topology collapse, defect fixes, k3d, observability, CI | Go service deploys via CI, traces queryable in Tempo     | ✅ Done |
-| 1     | RTMP ingest → transcode ladder → HLS → player           | OBS to browser at three renditions, latency measured     | ⬜ Next |
+| 1a    | RTMP ingest + control persistence and gRPC              | Publisher holds a session; bad key refused <200ms        | ✅ Done |
+| 1b    | Transcode ladder → HLS → MinIO → player                 | OBS to browser at three renditions, latency measured     | ⬜ Next |
 | 2     | NATS JetStream spine, envelope, idempotent consumers    | Consumer killed and replayed with zero duplicate effects | ⬜      |
 | 3     | `ws-gateway` + `chat` under load; moderation hop        | 10k connections, published p99, degradation postmortem   | ⬜      |
 | 4     | Events → ClickHouse → live dashboard                    | Sub-second viewer graph under 10k simulated viewers      | ⬜      |
@@ -90,7 +94,29 @@ make observability            # Prometheus, Grafana, Tempo, Loki, OTel Collector
 make deploy                   # build, import, deploy ws-gateway
 make smoke                    # assert traces reach Tempo — the Phase 0 exit criterion
 make cluster-down
+
+make infra-up                 # Postgres/Redis/NATS in Compose, for native development
+make migrate                  # apply control's migrations to local Postgres
+make seed                     # create a channel and print its stream key (printed once)
+make run-control              # control natively, against local Postgres
+make run-ingest               # ingest natively, against local control
+make test-int                 # control's integration suite against real Postgres (needs Docker)
+make stream-test              # publish with ffmpeg and assert the session was recorded
+make deploy-control           # build, migrate via Job, deploy
+make deploy-ingest            # build, import, deploy
 ```
+
+`make test` runs without Docker; `make test-int` needs it. testcontainers reads
+`DOCKER_HOST` and a fixed list of socket paths but **not** the Docker CLI's
+active context, so with Colima it reports "Could not find a working container
+runtime strategy" while `docker info` works fine. `services/control/test/support/docker-host.ts`
+resolves this as a jest `globalSetup`; it is a no-op on Linux and in CI.
+
+**`pnpm lint` runs the per-package pass and then a root ESLint pass.** The root
+pass is the one that enforces module boundaries: `boundaries/elements` patterns
+are repo-root-relative, so under turbo's per-package working directory nothing
+matches and the rule silently enforces nothing. Do not reduce `lint` back to
+`turbo lint`.
 
 `buf` is a workspace devDependency (`@bufbuild/buf` in `packages/proto`), not a system tool. Both `pnpm lint` and `pnpm build` shell out to it, so a `brew`-only `buf` passes locally and fails in CI — that is exactly how it broke the first time. Keep it declared.
 

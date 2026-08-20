@@ -256,3 +256,30 @@ docker compose -f infra/compose/docker-compose.infra.yml \
 ## Stack
 
 Go 1.26 · NestJS 11 / Node 26 · Python 3.14 / FastAPI · Next.js 15 · pnpm workspaces + Turborepo · protobuf / buf · NATS JetStream · Postgres · Redis · ClickHouse · MinIO · Meilisearch · k3s (k3d locally) · OpenTelemetry · Tempo · Prometheus · Loki · Grafana
+
+## Broadcast to it locally
+
+```bash
+make infra-up                 # Postgres in Compose
+make migrate                  # create the schemas
+make seed                     # prints a stream key — it is shown once and only its hash is stored
+
+make run-control              # terminal 1
+make run-ingest               # terminal 2
+```
+
+Point OBS at `rtmp://localhost:1935/live` with the printed key as the stream
+key, or publish with ffmpeg:
+
+```bash
+ffmpeg -re -f lavfi -i testsrc=size=1280x720:rate=30 \
+       -c:v libx264 -preset ultrafast -g 60 \
+       -f flv rtmp://localhost:1935/live/<STREAM_KEY>
+```
+
+`STREAM_KEY=<key> make stream-test` asserts the whole path: the publish is
+accepted, a session row is opened and closed with a reason, and an unknown key
+is refused.
+
+Video is accepted and discarded in Phase 1a — the transcode ladder and player
+arrive in Phase 1b.
