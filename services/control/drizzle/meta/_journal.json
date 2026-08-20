@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1787204077853,
+      "tag": "0000_material_pepper_potts",
+      "breakpoints": true
+    }
+  ]
+}
