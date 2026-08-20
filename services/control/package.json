@@ -24,7 +24,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "ts-node src/cli/migrate.ts",
-    "test:int": "jest --config jest.integration.config.js --runInBand"
+    "test:int": "jest --config jest.integration.config.js --runInBand",
+    "db:seed": "ts-node src/cli/seed.ts"
   },
   "dependencies": {
     "@dougtv/proto": "workspace:*",
