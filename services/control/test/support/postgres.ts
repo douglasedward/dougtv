@@ -31,7 +31,13 @@ export async function startPostgres(): Promise<TestDatabase> {
     pool,
     url,
     stop: async (): Promise<void> => {
-      await pool.end();
+      // A Nest app in the same test owns this pool too: closing it runs
+      // DatabaseModule's shutdown hook, which ends the pool. Ending it
+      // twice throws, so the harness checks rather than assuming it is
+      // the only owner.
+      if (!pool.ended) {
+        await pool.end();
+      }
       await container.stop();
     },
   };
