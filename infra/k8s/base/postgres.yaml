@@ -1,0 +1,78 @@
+# Development Postgres for the local cluster and CI smoke run.
+#
+# Single replica, emptyDir storage, password in plain text. This is
+# deliberately NOT a production database — it exists so the in-cluster
+# smoke test can exercise migrations and the control hop end to end.
+# A real deployment gets an operator or a managed instance.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: dougtv
+spec:
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: dougtv
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: dougtv
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: dougtv
+            - name: POSTGRES_PASSWORD
+              value: dougtv
+            - name: POSTGRES_DB
+              value: dougtv
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ['pg_isready', '-U', 'dougtv']
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: control-database
+  namespace: dougtv
+type: Opaque
+stringData:
+  DATABASE_URL: postgres://dougtv:dougtv@postgres.dougtv.svc.cluster.local:5432/dougtv

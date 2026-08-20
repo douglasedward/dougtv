@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: control
+  namespace: dougtv
+  labels:
+    app.kubernetes.io/name: control
+    app.kubernetes.io/part-of: dougtv
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: control
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: control
+    spec:
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        # Stated numerically as well as in the image, so the kubelet's
+        # non-root check does not depend on resolving a username.
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: control
+          image: k3d-dougtv-registry:5000/control:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+            - name: grpc
+              containerPort: 50051
+          envFrom:
+            - secretRef:
+                name: control-database
+          env:
+            - name: PORT
+              value: '3000'
+            - name: GRPC_PORT
+              value: '50051'
+            - name: SERVICE_VERSION
+              value: 'dev'
+            - name: ENVIRONMENT
+              value: 'local'
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: 'otel-collector-opentelemetry-collector.observability.svc.cluster.local:4317'
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            # Must exceed the controller's own 1s check timeout.
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ['ALL']

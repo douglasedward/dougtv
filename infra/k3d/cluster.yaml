@@ -16,6 +16,12 @@ ports:
   - port: 8443:443
     nodeFilters:
       - loadbalancer
+  # RTMP. Phase 0 only ever exposed HTTP; a broadcaster on the host
+  # reaches the ingest Service through this mapping. Changing it requires
+  # recreating the cluster — k3d fixes port mappings at creation.
+  - port: 1935:1935
+    nodeFilters:
+      - loadbalancer
 options:
   k3s:
     extraArgs:

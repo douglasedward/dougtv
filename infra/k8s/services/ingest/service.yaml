@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingest
+  namespace: dougtv
+  labels:
+    app.kubernetes.io/name: ingest
+spec:
+  # LoadBalancer so k3s's klipper exposes 1935 on the node, which is what
+  # the k3d loadbalancer container forwards the host's 1935 to. A
+  # ClusterIP would be unreachable from an encoder on the host.
+  type: LoadBalancer
+  selector:
+    app.kubernetes.io/name: ingest
+  ports:
+    - name: rtmp
+      port: 1935
+      targetPort: rtmp
+      protocol: TCP
+    - name: http
+      port: 8080
+      targetPort: http

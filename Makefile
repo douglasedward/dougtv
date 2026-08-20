@@ -1,7 +1,9 @@
-.PHONY: help lint test build fmt cluster-up cluster-down observability deploy smoke clean
+.PHONY: help lint test test-int build fmt cluster-up cluster-down observability deploy smoke clean \
+	run-ingest run-control infra-up infra-down migrate seed deploy-control deploy-ingest stream-test
 
 CLUSTER := dougtv
 REGISTRY := k3d-dougtv-registry:5000
+LOCAL_DB := postgres://dougtv:dougtv@localhost:5432/dougtv
 # node_modules ships a vendored Go package with no go.mod, so it is absorbed
 # into this module and would otherwise be built, vetted and tested.
 GO_PKGS := $(shell go list ./... | grep -v /node_modules/)
@@ -45,6 +47,55 @@ deploy: ## Build, import and deploy ws-gateway to the local cluster
 
 smoke: ## Assert the service is healthy and its traces reach Tempo
 	./infra/observability/smoke-trace.sh
+
+test-int: ## Integration tests against real infrastructure (needs Docker)
+	pnpm --filter @dougtv/control test:int
+
+infra-up: ## Start local Postgres/Redis/NATS for native development
+	docker compose -f infra/compose/docker-compose.infra.yml \
+	               -f infra/compose/docker-compose.dev.yml up -d
+
+infra-down: ## Stop local infrastructure
+	docker compose -f infra/compose/docker-compose.infra.yml \
+	               -f infra/compose/docker-compose.dev.yml down
+
+migrate: ## Apply migrations to local Postgres
+	DATABASE_URL=$(LOCAL_DB) pnpm --filter @dougtv/control db:migrate
+
+seed: ## Create a channel and print its stream key
+	DATABASE_URL=$(LOCAL_DB) pnpm --filter @dougtv/control db:seed
+
+run-control: ## Run control natively against local Postgres
+	DATABASE_URL=$(LOCAL_DB) pnpm --filter @dougtv/control start
+
+run-ingest: ## Run ingest natively against local control
+	CONTROL_GRPC_ADDR=localhost:50051 go run ./services/edge/ingest/cmd/ingest
+
+deploy-control: ## Build, import and deploy control
+	docker build -f services/control/Dockerfile -t $(REGISTRY)/control:dev .
+	k3d image import $(REGISTRY)/control:dev -c $(CLUSTER)
+	kubectl apply -k infra/k8s/base
+	kubectl -n dougtv rollout status deploy/postgres --timeout=120s
+	# A completed Job is immutable, so `apply` over it fails rather than
+	# re-running the migration. Delete and recreate.
+	kubectl -n dougtv delete job control-migrate --ignore-not-found
+	kubectl apply -f infra/k8s/jobs/control-migrate.yaml
+	kubectl -n dougtv wait --for=condition=complete job/control-migrate --timeout=120s
+	kubectl apply -k infra/k8s/services/control
+	kubectl -n dougtv rollout restart deploy/control
+	kubectl -n dougtv rollout status deploy/control --timeout=120s
+
+deploy-ingest: ## Build, import and deploy ingest
+	docker build -f services/edge/ingest/Dockerfile -t $(REGISTRY)/ingest:dev .
+	k3d image import $(REGISTRY)/ingest:dev -c $(CLUSTER)
+	kubectl apply -k infra/k8s/services/ingest
+	# The tag never changes, so `apply` alone is a no-op and the pods keep
+	# running the previously imported image. Force them to re-create.
+	kubectl -n dougtv rollout restart deploy/ingest
+	kubectl -n dougtv rollout status deploy/ingest --timeout=120s
+
+stream-test: ## Publish with ffmpeg and assert the session was recorded
+	./scripts/stream-test.sh
 
 clean: ## Remove build artifacts
 	rm -rf node_modules **/node_modules dist **/dist .turbo **/.turbo .next **/.next

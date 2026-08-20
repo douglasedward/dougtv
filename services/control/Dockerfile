@@ -20,6 +20,10 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=builder --chown=node:node /out/node_modules ./node_modules
 COPY --from=builder --chown=node:node /out/dist ./dist
-USER node
+# Numeric, not `node`: with runAsNonRoot the kubelet must verify the user
+# is non-root before starting the container and cannot resolve a name
+# from the image's /etc/passwd. 1000 is the node user's uid in
+# node:22-alpine. Same defect class as ws-gateway's in Phase 0.
+USER 1000:1000
 EXPOSE 3000
 CMD ["node", "dist/main"]

@@ -1,0 +1,36 @@
+# Migrations run as a Job before rollout, never as an init container.
+#
+# An init container runs once per replica, so N replicas race the same
+# migration on every restart. A Job runs once, and its completion is
+# something `kubectl wait` can gate a rollout on.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: control-migrate
+  namespace: dougtv
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: control-migrate
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: migrate
+          image: k3d-dougtv-registry:5000/control:dev
+          imagePullPolicy: IfNotPresent
+          command: ['node', 'dist/cli/migrate.js']
+          envFrom:
+            - secretRef:
+                name: control-database
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi

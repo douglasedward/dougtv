@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingest
+  namespace: dougtv
+  labels:
+    app.kubernetes.io/name: ingest
+    app.kubernetes.io/part-of: dougtv
+spec:
+  # One replica in Phase 1a. RTMP is a long-lived stateful connection and
+  # there is no session-affinity story yet; two replicas would just make
+  # which pod a broadcaster reaches a coin toss.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ingest
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ingest
+    spec:
+      # Longer than ws-gateway's 45s because SHUTDOWN_TIMEOUT is 60s here:
+      # live broadcasts are given time to end rather than being cut off.
+      # SHUTDOWN_TIMEOUT is still the single number that must stay below
+      # this one.
+      terminationGracePeriodSeconds: 75
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ingest
+          image: k3d-dougtv-registry:5000/ingest:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: rtmp
+              containerPort: 1935
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PORT
+              value: '8080'
+            - name: RTMP_PORT
+              value: '1935'
+            - name: SHUTDOWN_TIMEOUT
+              value: '60s'
+            - name: DRAIN_DELAY
+              value: '5s'
+            - name: CONTROL_GRPC_ADDR
+              value: 'control.dougtv.svc.cluster.local:50051'
+            - name: CONTROL_TIMEOUT
+              value: '200ms'
+            - name: CONTROL_SESSION_TIMEOUT
+              value: '500ms'
+            - name: RTMP_IDLE_TIMEOUT
+              value: '30s'
+            - name: RTMP_READ_TIMEOUT
+              value: '15s'
+            - name: PIPELINE_BUFFER_FRAMES
+              value: '256'
+            - name: INGEST_NODE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: SERVICE_VERSION
+              value: 'dev'
+            - name: ENVIRONMENT
+              value: 'local'
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: 'otel-collector-opentelemetry-collector.observability.svc.cluster.local:4317'
+            - name: OTEL_TRACES_SAMPLER_ARG
+              value: '1.0'
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 10
+            timeoutSeconds: 2
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 5
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ['ALL']
