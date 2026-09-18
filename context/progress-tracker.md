@@ -56,6 +56,12 @@ Update this file after every meaningful implementation change.
   drain-then-teardown). Proved live: `/healthz` and `/readyz` answered,
   SIGTERM drained and logged `stopped cleanly` after `DRAIN_DELAY`. The
   gRPC server has no service registered yet — Task 10.
+- **1b Task 5 (2026-09-18):** `internal/encoder` — `DefaultLadder`
+  (1080p/720p/480p) and `Args`, the one-process ffmpeg invocation that
+  decodes once and splits three ways. Built test-first, then proved
+  against real ffmpeg 9.0.1: `testsrc` → master playlist naming all
+  three variants, `EXT-X-PROGRAM-DATE-TIME` present, `.ts` segments per
+  rendition.
 
 ## In Progress
 
@@ -63,7 +69,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 5: the ladder, as ffmpeg arguments.
+- 1b Task 6: the supervisor — restart on stalled output, not on death.
 
 ## Open Questions
 
