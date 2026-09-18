@@ -32,6 +32,10 @@ Update this file after every meaningful implementation change.
 - **1b preparation (2026-09-18):** the plan was checked against the code (no
   commits since it was written, so no drift), its five spec deviations were
   signed off, and it was committed. The `context/` files were filled in.
+- **1b Task 1 (2026-09-18):** `dougtv.media.v1` (`IngestMedia`, client-
+  streaming) added; `EndSessionRequest.renditions` added to
+  `dougtv.stream.v1`. Generated and verified: `buf lint`, `buf generate`,
+  `go build ./packages/proto/...`.
 
 ## In Progress
 
@@ -39,9 +43,8 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 1: the `dougtv.media.v1` contract, and renditions on `EndSession`.
-- Then Task 2 (MinIO locally, in-cluster, and as config) and Task 3
-  (`packages/go/flv`).
+- 1b Task 2: MinIO locally, in-cluster, and as config.
+- Then Task 3 (`packages/go/flv`).
 
 ## Open Questions
 
