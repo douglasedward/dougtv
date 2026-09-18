@@ -109,6 +109,13 @@ Update this file after every meaningful implementation change.
   make targets. `deploy-control` now also waits on MinIO and its
   init Job. Both new kustomizations validated with `kubectl kustomize`.
   **The image itself is unverified** — see Open Questions.
+- **1b Task 12 (2026-09-18):** `ingest/internal/transcoder.Sink`
+  implements `pipeline.Sink` — spec §3.4's failure direction: one
+  retry inside `TRANSCODER_RETRY_WINDOW` replaying cached sequence
+  headers into the fresh stream (a new transcoder session means a new
+  ffmpeg), then `ErrDownstream` on a second break. Two new metrics,
+  `ingest_downstream_reconnects`/`_failures`. Not yet wired into
+  `main.go` or `rtmp.Options.NewSink` — that's Task 13.
 
 ## In Progress
 
@@ -116,7 +123,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 12: the transcoder sink — one retry, then fail closed.
+- 1b Task 13: wire the sink in, and carry renditions to `control`.
 
 ## Open Questions
 
