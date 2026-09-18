@@ -22,8 +22,13 @@ import (
 	"github.com/douglasedward/dougtv/packages/go/health"
 	"github.com/douglasedward/dougtv/packages/go/shutdown"
 	"github.com/douglasedward/dougtv/packages/go/telemetry"
+	mediav1 "github.com/douglasedward/dougtv/packages/proto/gen/go/dougtv/media/v1"
 	"github.com/douglasedward/dougtv/services/media/transcoder/internal/config"
+	"github.com/douglasedward/dougtv/services/media/transcoder/internal/encoder"
 	"github.com/douglasedward/dougtv/services/media/transcoder/internal/metrics"
+	"github.com/douglasedward/dougtv/services/media/transcoder/internal/server"
+	"github.com/douglasedward/dougtv/services/media/transcoder/internal/session"
+	"github.com/douglasedward/dougtv/services/media/transcoder/internal/store"
 )
 
 const serviceName = "transcoder"
@@ -78,7 +83,49 @@ func run() error {
 
 	// 4. gRPC server, registered before HTTP so it drains after it.
 	grpcSrv := grpc.NewServer(grpc.StatsHandler(otelgrpc.NewServerHandler()))
-	// Task 10 registers MediaService here.
+
+	// 4a. Object store. New() does not contact MinIO, so an
+	//     unreachable bucket does not stop the service from starting —
+	//     it makes uploads fail and sessions end, which is visible.
+	uploader, err := store.New(store.Config{
+		Endpoint:  cfg.MinIOEndpoint,
+		AccessKey: cfg.MinIOAccessKey,
+		SecretKey: cfg.MinIOSecretKey,
+		Bucket:    cfg.MinIOBucket,
+		UseSSL:    cfg.MinIOUseSSL,
+		Timeout:   cfg.UploadTimeout,
+	})
+	if err != nil {
+		return err
+	}
+
+	mediaSrv := server.New(server.Options{
+		NewStream: func(open *mediav1.StreamOpen) (server.Stream, error) {
+			s, err := session.New(session.Options{
+				ID:              open.GetSessionId(),
+				ChannelSlug:     open.GetChannelSlug(),
+				WorkRoot:        cfg.WorkDir,
+				FFmpegBin:       cfg.FFmpegBin,
+				Ladder:          encoder.DefaultLadder(),
+				SegmentDuration: cfg.SegmentDuration,
+				ListSize:        cfg.HLSListSize,
+				StallTimeout:    cfg.StallTimeout,
+				RestartBackoff:  cfg.RestartBackoff,
+				MaxRestarts:     cfg.MaxRestarts,
+				Uploader:        uploader,
+				PollInterval:    cfg.UploadPollInterval,
+				Bucket:          cfg.MinIOBucket,
+				PublicBaseURL:   cfg.PublicBaseURL,
+				Log:             slog.Default(),
+			})
+			if err != nil {
+				return nil, err
+			}
+			return s, nil
+		},
+		Log: slog.Default(),
+	})
+	mediav1.RegisterMediaServiceServer(grpcSrv, mediaSrv)
 
 	grpcLn, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.GRPCPort))
 	if err != nil {
