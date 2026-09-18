@@ -36,6 +36,14 @@ Update this file after every meaningful implementation change.
   streaming) added; `EndSessionRequest.renditions` added to
   `dougtv.stream.v1`. Generated and verified: `buf lint`, `buf generate`,
   `go build ./packages/proto/...`.
+- **1b Task 2 (2026-09-18):** MinIO added to Compose and to
+  `infra/k8s/base`, bucket `dougtv-hls` with anonymous `download` and
+  CORS open — verified locally (upload, anonymous `curl`, CORS header).
+  `kubectl kustomize infra/k8s/base` validated, not deployed. Two
+  deviations, both scoped to this task only: MinIO images pulled from
+  `quay.io/minio/*` (Docker Hub withdrew them — see CLAUDE.md's Tooling
+  traps), and ClickHouse's host-side Compose port moved 9000 → 9004 to
+  free 9000 for MinIO's S3 API (nothing uses ClickHouse's port yet).
 
 ## In Progress
 
@@ -43,8 +51,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 2: MinIO locally, in-cluster, and as config.
-- Then Task 3 (`packages/go/flv`).
+- 1b Task 3: `packages/go/flv` — tag encoding and sequence headers.
 
 ## Open Questions
 
