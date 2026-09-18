@@ -13,6 +13,14 @@ const protoRoot = dirname(require.resolve('@dougtv/proto/package.json'));
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
 
+  // The player runs on a different origin (the Next dev server, or the
+  // web pod) and posts latency reports here. Without this every report
+  // fails preflight and the series is silently empty.
+  app.enableCors({
+    origin: process.env.CORS_ORIGIN ?? '*',
+    methods: ['GET', 'POST'],
+  });
+
   app.enableShutdownHooks();
 
   app.connectMicroservice<MicroserviceOptions>(
