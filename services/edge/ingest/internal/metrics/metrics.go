@@ -28,6 +28,14 @@ var (
 	// and outcome, so the 200ms budget can be checked against reality
 	// rather than assumed.
 	ControlCallDuration metric.Float64Histogram
+
+	// DownstreamReconnects counts media streams re-established after a
+	// break. Non-zero means some viewer saw a discontinuity.
+	DownstreamReconnects metric.Int64Counter
+
+	// DownstreamFailures counts sessions ended because the transcoder
+	// could not be reached even after the retry.
+	DownstreamFailures metric.Int64Counter
 )
 
 // Rejection reasons. Kept as constants so the label set stays bounded —
@@ -67,6 +75,18 @@ func Init() error {
 		"ingest_control_call_duration_seconds",
 		metric.WithDescription("Duration of synchronous calls to control"),
 		metric.WithUnit("s"),
+	); err != nil {
+		return err
+	}
+	if DownstreamReconnects, err = meter.Int64Counter(
+		"ingest_downstream_reconnects",
+		metric.WithDescription("Media streams re-established after a break"),
+	); err != nil {
+		return err
+	}
+	if DownstreamFailures, err = meter.Int64Counter(
+		"ingest_downstream_failures",
+		metric.WithDescription("Sessions ended because the transcoder was unreachable"),
 	); err != nil {
 		return err
 	}
