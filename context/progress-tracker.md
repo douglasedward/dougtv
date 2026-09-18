@@ -79,6 +79,13 @@ Update this file after every meaningful implementation change.
   `packages/go/telemetry/http.go`. `make test`, `make lint`, and
   `make test-int` (control's 22 + Go's `-tags integration`, MinIO
   included) all pass.
+- **1b Task 8 (2026-09-18):** `internal/publisher` — uploads ffmpeg's
+  output directory in the correctness order (spec §3.2): segments, then
+  the media playlists naming them, then the master. Skips `.tmp` files
+  mid-write; a version fingerprint (mtime+size) makes segments upload
+  once and playlists reupload on every rewrite. `Progress()` counts
+  files on disk, not uploads, so a MinIO outage isn't mistaken for a
+  wedged encoder by the Task 6 supervisor.
 
 ## In Progress
 
@@ -86,7 +93,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 8: the publisher — segments before the playlists that reference them.
+- 1b Task 9: one session, fully isolated.
 
 ## Open Questions
 
