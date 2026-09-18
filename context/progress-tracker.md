@@ -86,6 +86,14 @@ Update this file after every meaningful implementation change.
   once and playlists reupload on every rewrite. `Progress()` counts
   files on disk, not uploads, so a MinIO outage isn't mistaken for a
   wedged encoder by the Task 6 supervisor.
+- **1b Task 9 (2026-09-18):** `internal/session` ties the ladder,
+  supervisor and publisher together per stream (spec §3.5 isolation):
+  per-session directory, `Prelude()` (FLV file header + cached sequence
+  headers — a bare header-less replay makes a restarted ffmpeg exit
+  immediately), `NextSegmentNumber` for restart continuity, and
+  `Close()`'s summary (renditions, frames, restarts, playback URL) —
+  the shape `IngestMediaResponse` and `EndSessionRequest.renditions`
+  need in Task 10/13.
 
 ## In Progress
 
@@ -93,7 +101,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 9: one session, fully isolated.
+- 1b Task 10: the `IngestMedia` RPC, and `main` wired for real.
 
 ## Open Questions
 
