@@ -103,6 +103,12 @@ Update this file after every meaningful implementation change.
   `NewStream`, `RegisterMediaServiceServer`. Proved live: `/readyz`
   answers `ok` with the real gRPC service registered, SIGTERM drains
   cleanly.
+- **1b Task 11 (2026-09-18):** `transcoder`'s Dockerfile (Alpine +
+  ffmpeg, per deviation 1), `infra/k8s/services/transcoder`, `ingest`'s
+  deployment pointed at it, and `run-transcoder`/`deploy-transcoder`
+  make targets. `deploy-control` now also waits on MinIO and its
+  init Job. Both new kustomizations validated with `kubectl kustomize`.
+  **The image itself is unverified** — see Open Questions.
 
 ## In Progress
 
@@ -110,7 +116,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 11: `transcoder`'s image, manifests and make targets.
+- 1b Task 12: the transcoder sink — one retry, then fail closed.
 
 ## Open Questions
 
@@ -122,6 +128,20 @@ Known gaps from Phase 1a, deliberately **not** closed before 1b (decided
 - The longest publish tested is 10 s, so the ack window has not been observed
   across a long broadcast.
 - The in-cluster path is exercised only by CI's `deploy-smoke`, not locally.
+
+Added 2026-09-18, during 1b Task 11:
+
+- **`transcoder`'s Docker image has never been built or run.** This
+  machine's Colima VM cannot reach any Google-network IP (`AS15169`) at
+  the raw TCP level — confirmed with `nc` against several
+  `proxy.golang.org` addresses — while the host and GitHub are both
+  reachable, so `go mod download` cannot complete inside the build.
+  Restarting Colima did not change it; the block looks external to
+  Colima (e.g. a router/firewall rule scoped to the VM's virtual
+  network segment). The Dockerfile matches the plan exactly, but its
+  ffmpeg version, non-root uid, and image size (the cost of deviation 1,
+  meant for the results doc) are all unconfirmed. Retry once the network
+  path clears, or from a different network.
 
 ## Architecture Decisions
 
