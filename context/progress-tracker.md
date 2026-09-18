@@ -94,6 +94,15 @@ Update this file after every meaningful implementation change.
   `Close()`'s summary (renditions, frames, restarts, playback URL) —
   the shape `IngestMediaResponse` and `EndSessionRequest.renditions`
   need in Task 10/13.
+- **1b Task 10 (2026-09-18):** `internal/server` implements
+  `MediaServiceServer.IngestMedia` — enforces open-then-frames
+  (`FailedPrecondition`/`InvalidArgument` on violation), maps the wire
+  `FrameKind` enum to `flv.TagType`, and closes the session (summary →
+  `IngestMediaResponse`) on both a clean EOF and a write failure.
+  `main.go` is now fully wired: MinIO uploader, `session.New` behind
+  `NewStream`, `RegisterMediaServiceServer`. Proved live: `/readyz`
+  answers `ok` with the real gRPC service registered, SIGTERM drains
+  cleanly.
 
 ## In Progress
 
@@ -101,7 +110,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 10: the `IngestMedia` RPC, and `main` wired for real.
+- 1b Task 11: `transcoder`'s image, manifests and make targets.
 
 ## Open Questions
 
