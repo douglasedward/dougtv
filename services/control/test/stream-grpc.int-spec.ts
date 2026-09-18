@@ -4,8 +4,10 @@ import { loadSync } from '@grpc/proto-loader';
 import { Test } from '@nestjs/testing';
 import { Transport, type MicroserviceOptions } from '@nestjs/microservices';
 import type { INestMicroservice } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import { DATABASE, DatabaseModule, PG_POOL } from '../src/shared/database.module';
 import { StreamSessionModule } from '../src/modules/stream-session';
+import { sessions } from '../src/modules/stream-session/schema';
 import { users } from '../src/modules/identity/schema';
 import { channels } from '../src/modules/channel/schema';
 import { generateStreamKey, hashStreamKey } from '../src/modules/channel/stream-key';
@@ -118,5 +120,21 @@ describe('StreamService over gRPC', () => {
     await expect(
       call(client, 'EndSession', { sessionId, reason: 'END_REASON_IDLE_TIMEOUT' }),
     ).resolves.toEqual({});
+  });
+
+  it('persists renditions sent on EndSession', async () => {
+    const { sessionId } = await call<{ sessionId: string }>(client, 'StartSession', {
+      channelId,
+      ingestNode: 'ingest-test',
+    });
+
+    await call(client, 'EndSession', {
+      sessionId,
+      reason: 'END_REASON_PUBLISHER_DISCONNECTED',
+      renditions: ['1080p', '720p', '480p'],
+    });
+
+    const [row] = await pg.db.select().from(sessions).where(eq(sessions.id, sessionId));
+    expect(row.renditions).toEqual(['1080p', '720p', '480p']);
   });
 });

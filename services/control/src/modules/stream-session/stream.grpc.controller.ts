@@ -33,6 +33,7 @@ interface StartSessionRequest {
 interface EndSessionRequest {
   sessionId: string;
   reason?: string;
+  renditions?: string[];
 }
 
 @Controller()
@@ -64,7 +65,9 @@ export class StreamGrpcController {
   @GrpcMethod(SERVICE_NAME, 'EndSession')
   async endSession(request: EndSessionRequest): Promise<Record<string, never>> {
     const reason = END_REASONS[request.reason ?? ''] ?? 'publisher_disconnected';
-    await this.sessions.end(request.sessionId, reason);
+    // proto3 repeated fields arrive as [] when unset, but a hand-built
+    // client can still omit them.
+    await this.sessions.end(request.sessionId, reason, request.renditions ?? []);
     return {};
   }
 }

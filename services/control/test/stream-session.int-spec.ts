@@ -56,4 +56,39 @@ describe('StreamSessionService', () => {
       service.end('22222222-2222-4222-8222-222222222222', 'server_shutdown'),
     ).resolves.toBeUndefined();
   });
+
+  it('records the renditions the transcoder produced', async () => {
+    const id = await service.start(CHANNEL_ID, 'ingest-0');
+
+    await service.end(id, 'publisher_disconnected', ['1080p', '720p', '480p']);
+
+    const [row] = await pg.db.select().from(sessions).where(eq(sessions.id, id));
+    expect(row.renditions).toEqual(['1080p', '720p', '480p']);
+    expect(row.endReason).toBe('publisher_disconnected');
+  });
+
+  it('leaves renditions empty when the session never reached the transcoder', async () => {
+    const id = await service.start(CHANNEL_ID, 'ingest-0');
+
+    // A downstream failure before the first segment, or a session that
+    // ended before the summary arrived. The column stays [] rather
+    // than becoming null, so consumers never branch on two empties.
+    await service.end(id, 'downstream_failure');
+
+    const [row] = await pg.db.select().from(sessions).where(eq(sessions.id, id));
+    expect(row.renditions).toEqual([]);
+  });
+
+  it('does not overwrite renditions on a second end', async () => {
+    const id = await service.start(CHANNEL_ID, 'ingest-0');
+    await service.end(id, 'read_timeout', ['1080p']);
+
+    // The isNull(endedAt) predicate makes end() idempotent; a racing
+    // shutdown path must not blank what the real ending recorded.
+    await service.end(id, 'server_shutdown', []);
+
+    const [row] = await pg.db.select().from(sessions).where(eq(sessions.id, id));
+    expect(row.renditions).toEqual(['1080p']);
+    expect(row.endReason).toBe('read_timeout');
+  });
 });
