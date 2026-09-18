@@ -148,6 +148,18 @@ Update this file after every meaningful implementation change.
   histograms. CORS enabled on `control` so the player (a different
   origin) can post. `pnpm --filter @dougtv/control test:int` — 29/29;
   root `pnpm lint` boundary check clean.
+- **1b Task 16 (2026-09-18):** the hls.js player — `computeLatencySeconds`
+  (null on no program-date-time, negative, or implausible gaps, so a
+  skewed viewer clock never enters the series) and `bufferAheadSeconds`,
+  test-first with vitest (deviation 4). `<Player>` posts a report every
+  5s with `keepalive`. Route `/watch/[slug]`. Watched a real 40s
+  broadcast through it: control+transcoder+ingest+Next dev all running,
+  verified over HTTP (page render, CORS preflight, a simulated 204
+  metric POST, master playlist live during publish) — no browser
+  automation available here to confirm the picture and ABR selector.
+  `packages/tsconfig/nextjs.json` gained `lib: DOM`/`DOM.Iterable`
+  (first DOM-touching code in `apps/web`; `base.json` is ES2022-only
+  for the server-side packages sharing it).
 
 ## In Progress
 
@@ -155,7 +167,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 16: the player.
+- 1b Task 17: `make stream-test` asserts the whole path.
 
 ## Open Questions
 
@@ -167,6 +179,9 @@ Known gaps from Phase 1a, deliberately **not** closed before 1b (decided
 - The longest publish tested is 10 s, so the ack window has not been observed
   across a long broadcast.
 - The in-cluster path is exercised only by CI's `deploy-smoke`, not locally.
+- The player (Task 16) has never been checked in an actual browser — only
+  over HTTP (page render, CORS, a simulated metrics POST). Whether the
+  picture renders and the ABR quality selector works is unconfirmed.
 
 Added 2026-09-18, during 1b Task 11:
 
