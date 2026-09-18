@@ -1,0 +1,114 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: transcoder
+  namespace: dougtv
+  labels:
+    app.kubernetes.io/name: transcoder
+    app.kubernetes.io/part-of: dougtv
+spec:
+  # One replica in Phase 1b. A media stream is pinned to whichever pod
+  # accepted it, and there is no scheduling story yet — two replicas
+  # would only make which pod encodes a coin toss.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: transcoder
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: transcoder
+    spec:
+      # Matches ingest: a live broadcast is given time to end rather
+      # than being cut off. SHUTDOWN_TIMEOUT stays below this.
+      terminationGracePeriodSeconds: 75
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: transcoder
+          image: k3d-dougtv-registry:5000/transcoder:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: grpc
+              containerPort: 50052
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: minio-credentials
+          env:
+            - name: PORT
+              value: '8080'
+            - name: GRPC_PORT
+              value: '50052'
+            - name: SHUTDOWN_TIMEOUT
+              value: '60s'
+            - name: DRAIN_DELAY
+              value: '5s'
+            - name: WORK_DIR
+              value: '/work'
+            - name: SEGMENT_DURATION
+              value: '2s'
+            - name: HLS_LIST_SIZE
+              value: '3'
+            - name: ENCODER_STALL_TIMEOUT
+              value: '6s'
+            - name: ENCODER_MAX_RESTARTS
+              value: '3'
+            - name: UPLOAD_POLL_INTERVAL
+              value: '200ms'
+            # What the browser is told to fetch. The in-cluster service
+            # name does not resolve from a laptop, so this is the
+            # port-forwarded address in local runs.
+            - name: MINIO_PUBLIC_BASE_URL
+              value: 'http://localhost:9000'
+            - name: SERVICE_VERSION
+              value: 'dev'
+            - name: ENVIRONMENT
+              value: 'local'
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: 'otel-collector-opentelemetry-collector.observability.svc.cluster.local:4317'
+            - name: OTEL_TRACES_SAMPLER_ARG
+              value: '1.0'
+          volumeMounts:
+            - name: work
+              mountPath: /work
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 10
+            timeoutSeconds: 2
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 5
+            timeoutSeconds: 2
+          resources:
+            requests:
+              # Three x264 encodes is the heaviest workload this project
+              # runs. The request is honest about that; the limit is
+              # what keeps one stream from starving the node.
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: '3'
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ['ALL']
+      volumes:
+        # ffmpeg needs somewhere writable, and the root filesystem is
+        # read-only by policy.
+        - name: work
+          emptyDir:
+            sizeLimit: 2Gi

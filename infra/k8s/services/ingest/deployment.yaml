@@ -60,6 +60,12 @@ spec:
               value: '15s'
             - name: PIPELINE_BUFFER_FRAMES
               value: '256'
+            - name: TRANSCODER_GRPC_ADDR
+              value: 'transcoder.dougtv.svc.cluster.local:50052'
+            - name: TRANSCODER_CONNECT_TIMEOUT
+              value: '2s'
+            - name: TRANSCODER_RETRY_WINDOW
+              value: '2s'
             - name: INGEST_NODE
               valueFrom:
                 fieldRef:
