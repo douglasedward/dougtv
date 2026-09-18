@@ -50,6 +50,7 @@ smoke: ## Assert the service is healthy and its traces reach Tempo
 
 test-int: ## Integration tests against real infrastructure (needs Docker)
 	pnpm --filter @dougtv/control test:int
+	go test -tags integration $(GO_PKGS) -count=1
 
 infra-up: ## Start local Postgres/Redis/NATS for native development
 	docker compose -f infra/compose/docker-compose.infra.yml \
