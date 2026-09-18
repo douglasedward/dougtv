@@ -24,7 +24,7 @@ import (
 type Authenticator interface {
 	ValidateStreamKey(ctx context.Context, key string) (auth.Channel, error)
 	StartSession(ctx context.Context, channelID, node string) (string, error)
-	EndSession(ctx context.Context, sessionID string, reason session.EndReason) error
+	EndSession(ctx context.Context, sessionID string, reason session.EndReason, renditions []string) error
 }
 
 // defaultStreamID is the stream id handed out by createStream. One
@@ -41,6 +41,10 @@ type conn struct {
 	w    *ChunkWriter
 	ack  *AckWindow
 	pipe *pipeline.Pipeline
+
+	// sink is kept so finish can read the transcode summary. The
+	// pipeline owns writing to it; this is a read-only reference.
+	sink pipeline.Sink
 }
 
 func (c *conn) serve(ctx context.Context) {
@@ -266,7 +270,8 @@ func (c *conn) handlePublish(ctx context.Context, cmd Command) error {
 	}
 	c.sess.ID = sessionID
 
-	c.pipe = pipeline.New(c.opts.NewSink(c.sess), c.opts.BufferFrames, c.log)
+	c.sink = c.opts.NewSink(c.sess)
+	c.pipe = pipeline.New(c.sink, c.opts.BufferFrames, c.log)
 	c.pipe.Start(ctx)
 
 	if metrics.SessionsActive != nil {
@@ -294,6 +299,8 @@ func (c *conn) finish(ctx context.Context) {
 	reason, _ := c.sess.End(session.EndPublisherDisconnected)
 
 	if c.pipe != nil {
+		// Close first: the transcode summary does not exist until the
+		// media stream has been closed and answered.
 		if err := c.pipe.Close(ctx); err != nil {
 			c.log.Warn("pipeline close failed", "error", err)
 		}
@@ -305,11 +312,18 @@ func (c *conn) finish(ctx context.Context) {
 		}
 	}
 
+	var renditions []string
+	// Not every sink reports renditions — DiscardSink does not, and
+	// rtmp's own tests use it.
+	if reporter, ok := c.sink.(interface{ Renditions() []string }); ok {
+		renditions = reporter.Renditions()
+	}
+
 	// finish is the only place that reports, and it runs once per
 	// connection, so there is no double-report to guard against. A
 	// racing Shutdown records a reason but never calls the RPC itself.
 	if c.sess.ID != "" {
-		if err := c.opts.Auth.EndSession(ctx, c.sess.ID, reason); err != nil {
+		if err := c.opts.Auth.EndSession(ctx, c.sess.ID, reason, renditions); err != nil {
 			c.log.Error("could not close session row", "error", err, "session", c.sess.ID)
 		}
 	}

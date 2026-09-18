@@ -22,12 +22,14 @@ import (
 	"github.com/douglasedward/dougtv/packages/go/health"
 	"github.com/douglasedward/dougtv/packages/go/shutdown"
 	"github.com/douglasedward/dougtv/packages/go/telemetry"
+	mediav1 "github.com/douglasedward/dougtv/packages/proto/gen/go/dougtv/media/v1"
 	"github.com/douglasedward/dougtv/services/edge/ingest/internal/auth"
 	"github.com/douglasedward/dougtv/services/edge/ingest/internal/config"
 	"github.com/douglasedward/dougtv/services/edge/ingest/internal/metrics"
 	"github.com/douglasedward/dougtv/services/edge/ingest/internal/pipeline"
 	"github.com/douglasedward/dougtv/services/edge/ingest/internal/rtmp"
 	"github.com/douglasedward/dougtv/services/edge/ingest/internal/session"
+	"github.com/douglasedward/dougtv/services/edge/ingest/internal/transcoder"
 )
 
 const serviceName = "ingest"
@@ -101,6 +103,22 @@ func run() error {
 	authClient := auth.New(cc, cfg.ControlTimeout, cfg.SessionTimeout,
 		auth.NewBreaker(breakerThreshold, breakerCooldown))
 
+	// 2b. transcoder client. Same lazy-dial trap as control: without
+	//     Connect() the first frame of the first broadcast after a
+	//     rollout pays connection setup, and a media stream that is
+	//     slow to establish looks like a transcoder fault.
+	tcc, err := grpc.NewClient(cfg.TranscoderAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
+	)
+	if err != nil {
+		return fmt.Errorf("dial transcoder: %w", err)
+	}
+	teardown.Add("transcoder-client", func(context.Context) error { return tcc.Close() })
+	tcc.Connect()
+
+	mediaClient := mediav1.NewMediaServiceClient(tcc)
+
 	// 3. Health registry. Readiness deliberately has no control check:
 	//    ingest can serve a live stream without control, and failing
 	//    readiness on a control blip would pull every ingest pod out of
@@ -109,9 +127,22 @@ func run() error {
 
 	// 4. RTMP server, registered before HTTP so it drains after it.
 	rtmpSrv := rtmp.NewServer(rtmp.Options{
-		Addr:               fmt.Sprintf(":%d", cfg.RTMPPort),
-		Auth:               authClient,
-		NewSink:            func(*session.Session) pipeline.Sink { return pipeline.DiscardSink{} },
+		Addr: fmt.Sprintf(":%d", cfg.RTMPPort),
+		Auth: authClient,
+		NewSink: func(s *session.Session) pipeline.Sink {
+			return transcoder.NewSink(transcoder.Options{
+				Client: mediaClient,
+				Open: &mediav1.StreamOpen{
+					SessionId:   s.ID,
+					ChannelId:   s.ChannelID,
+					ChannelSlug: s.ChannelSlug,
+					IngestNode:  cfg.IngestNode,
+				},
+				ConnectTimeout: cfg.TranscoderConnectTimeout,
+				RetryWindow:    cfg.TranscoderRetryWindow,
+				Log:            slog.Default(),
+			})
+		},
 		BufferFrames:       cfg.PipelineBufferFrames,
 		IngestNode:         cfg.IngestNode,
 		IdleTimeout:        cfg.IdleTimeout,

@@ -22,11 +22,12 @@ import (
 type fakeAuth struct {
 	mu sync.Mutex
 
-	validate  func(string) (auth.Channel, error)
-	started   []string
-	ended     []session.EndReason
-	sessionID string
-	startErr  error
+	validate        func(string) (auth.Channel, error)
+	started         []string
+	ended           []session.EndReason
+	endedRenditions [][]string
+	sessionID       string
+	startErr        error
 }
 
 func (f *fakeAuth) ValidateStreamKey(_ context.Context, key string) (auth.Channel, error) {
@@ -43,10 +44,11 @@ func (f *fakeAuth) StartSession(_ context.Context, channelID, _ string) (string,
 	return f.sessionID, nil
 }
 
-func (f *fakeAuth) EndSession(_ context.Context, _ string, reason session.EndReason) error {
+func (f *fakeAuth) EndSession(_ context.Context, _ string, reason session.EndReason, renditions []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ended = append(f.ended, reason)
+	f.endedRenditions = append(f.endedRenditions, renditions)
 	return nil
 }
 
@@ -81,6 +83,11 @@ func (s *collectSink) count() int {
 	defer s.mu.Unlock()
 	return len(s.frames)
 }
+
+// Renditions makes collectSink satisfy the optional reporter interface
+// finish looks for, so the happy-path test can assert the plumbing
+// carries them through to EndSession.
+func (s *collectSink) Renditions() []string { return []string{"1080p", "720p"} }
 
 // --- a minimal RTMP client, enough to publish -------------------------
 
@@ -265,6 +272,9 @@ func TestPublishHappyPath(t *testing.T) {
 	}
 	if reasons[0] != session.EndPublisherDisconnected {
 		t.Errorf("end reason = %s, want %s", reasons[0], session.EndPublisherDisconnected)
+	}
+	if got := a.endedRenditions[0]; len(got) != 2 || got[0] != "1080p" {
+		t.Errorf("EndSession renditions = %v, want [1080p 720p] from the sink", got)
 	}
 }
 

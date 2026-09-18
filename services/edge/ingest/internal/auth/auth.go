@@ -122,15 +122,17 @@ func (c *Client) StartSession(ctx context.Context, channelID, node string) (stri
 	return res.GetSessionId(), nil
 }
 
-// EndSession closes a session row. Best effort by design.
-func (c *Client) EndSession(ctx context.Context, sessionID string, reason session.EndReason) error {
+// EndSession closes a session row, recording what the transcoder
+// produced. Best effort by design.
+func (c *Client) EndSession(ctx context.Context, sessionID string, reason session.EndReason, renditions []string) error {
 	ctx, cancel := context.WithTimeout(ctx, c.sessionTimeout)
 	defer cancel()
 
 	started := time.Now()
 	_, err := c.svc.EndSession(ctx, &streamv1.EndSessionRequest{
-		SessionId: sessionID,
-		Reason:    protoReason(reason),
+		SessionId:  sessionID,
+		Reason:     protoReason(reason),
+		Renditions: renditions,
 	})
 	outcome := "ok"
 	if err != nil {

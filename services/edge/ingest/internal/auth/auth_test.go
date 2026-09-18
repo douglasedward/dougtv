@@ -182,7 +182,7 @@ func TestSessionCallsFailOpen(t *testing.T) {
 		t.Error("session failures tripped the validation breaker")
 	}
 
-	if err := c.EndSession(context.Background(), "sess-1", session.EndServerShutdown); err == nil {
+	if err := c.EndSession(context.Background(), "sess-1", session.EndServerShutdown, nil); err == nil {
 		t.Error("expected EndSession to report the failure")
 	}
 }
@@ -196,10 +196,31 @@ func TestEndSessionMapsReasons(t *testing.T) {
 		},
 	})
 
-	if err := c.EndSession(context.Background(), "sess-1", session.EndReadTimeout); err != nil {
+	if err := c.EndSession(context.Background(), "sess-1", session.EndReadTimeout, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if got != streamv1.EndReason_END_REASON_READ_TIMEOUT {
 		t.Fatalf("reason = %v, want END_REASON_READ_TIMEOUT", got)
+	}
+}
+
+func TestEndSessionCarriesRenditions(t *testing.T) {
+	var got *streamv1.EndSessionRequest
+	c := clientWith(&fakeService{
+		end: func(_ context.Context, in *streamv1.EndSessionRequest) (*streamv1.EndSessionResponse, error) {
+			got = in
+			return &streamv1.EndSessionResponse{}, nil
+		},
+	})
+
+	err := c.EndSession(context.Background(), "sess-1", session.EndPublisherDisconnected, []string{"1080p", "720p"})
+	if err != nil {
+		t.Fatalf("EndSession() error = %v", err)
+	}
+	// The transcoder is the only component that knows what it actually
+	// produced, and its summary arrives when the stream ends — so this
+	// is the call that records it.
+	if got := got.GetRenditions(); len(got) != 2 || got[0] != "1080p" {
+		t.Fatalf("renditions = %v, want [1080p 720p]", got)
 	}
 }

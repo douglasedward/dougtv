@@ -77,3 +77,25 @@ func TestLoadRejectsBadValues(t *testing.T) {
 		})
 	}
 }
+
+func TestTranscoderDefaults(t *testing.T) {
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.TranscoderAddr != "localhost:50052" {
+		t.Errorf("TranscoderAddr = %q, want localhost:50052", cfg.TranscoderAddr)
+	}
+	if cfg.TranscoderRetryWindow != 2*time.Second {
+		t.Errorf("TranscoderRetryWindow = %s, want 2s", cfg.TranscoderRetryWindow)
+	}
+}
+
+func TestTranscoderRetryWindowMustBePositive(t *testing.T) {
+	t.Setenv("TRANSCODER_RETRY_WINDOW", "0s")
+	// An unbounded — or instantaneous — retry is not a declared
+	// failure direction, and this hop is required to have one.
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() accepted a non-positive TRANSCODER_RETRY_WINDOW")
+	}
+}

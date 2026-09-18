@@ -74,6 +74,9 @@ run-ingest: ## Run ingest natively against local control
 	CONTROL_GRPC_ADDR=localhost:50051 go run ./services/edge/ingest/cmd/ingest
 
 run-transcoder: ## Run transcoder natively against local MinIO
+	# PORT=8081: ingest's own health port defaults to 8080 too, and the
+	# two are meant to run side by side natively (spec §8.3's loop).
+	PORT=8081 \
 	MINIO_ENDPOINT=localhost:9000 \
 	MINIO_ACCESS_KEY=dougtv \
 	MINIO_SECRET_KEY=dougtv-secret \

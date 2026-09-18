@@ -41,6 +41,17 @@ type Config struct {
 	// is the wrong trade.
 	SessionTimeout time.Duration
 
+	// TranscoderAddr is the media RPC endpoint, host:port.
+	TranscoderAddr string
+
+	// TranscoderConnectTimeout budgets establishing the media stream.
+	TranscoderConnectTimeout time.Duration
+
+	// TranscoderRetryWindow bounds the single reconnection attempt
+	// after a stream break. Spec §3.4: one retry, then the RTMP
+	// session is terminated.
+	TranscoderRetryWindow time.Duration
+
 	// IdleTimeout closes a connection that authenticated but never
 	// published. PublishReadTimeout closes a publisher that stopped
 	// sending. Without both, a half-open TCP connection holds a session
@@ -142,6 +153,20 @@ func Load() (Config, error) {
 			bufferFrames)
 	}
 
+	transcoderConnect, err := envcfg.DurationOr("TRANSCODER_CONNECT_TIMEOUT", 2*time.Second)
+	if err != nil {
+		return Config{}, err
+	}
+	transcoderRetry, err := envcfg.DurationOr("TRANSCODER_RETRY_WINDOW", 2*time.Second)
+	if err != nil {
+		return Config{}, err
+	}
+	if transcoderConnect <= 0 || transcoderRetry <= 0 {
+		return Config{}, fmt.Errorf(
+			"config: TRANSCODER_CONNECT_TIMEOUT and TRANSCODER_RETRY_WINDOW must be positive, got %s and %s — every synchronous dependency declares a bound",
+			transcoderConnect, transcoderRetry)
+	}
+
 	node := envcfg.StringOr("INGEST_NODE", "")
 	if node == "" {
 		host, err := os.Hostname()
@@ -152,18 +177,21 @@ func Load() (Config, error) {
 	}
 
 	return Config{
-		HTTPPort:             httpPort,
-		RTMPPort:             rtmpPort,
-		ShutdownTimeout:      shutdownTimeout,
-		DrainDelay:           drainDelay,
-		ReadTimeout:          readTimeout,
-		WriteTimeout:         writeTimeout,
-		ControlAddr:          envcfg.StringOr("CONTROL_GRPC_ADDR", "localhost:50051"),
-		ControlTimeout:       controlTimeout,
-		SessionTimeout:       sessionTimeout,
-		IdleTimeout:          idleTimeout,
-		PublishReadTimeout:   publishReadTimeout,
-		PipelineBufferFrames: bufferFrames,
-		IngestNode:           node,
+		HTTPPort:                 httpPort,
+		RTMPPort:                 rtmpPort,
+		ShutdownTimeout:          shutdownTimeout,
+		DrainDelay:               drainDelay,
+		ReadTimeout:              readTimeout,
+		WriteTimeout:             writeTimeout,
+		ControlAddr:              envcfg.StringOr("CONTROL_GRPC_ADDR", "localhost:50051"),
+		ControlTimeout:           controlTimeout,
+		SessionTimeout:           sessionTimeout,
+		TranscoderAddr:           envcfg.StringOr("TRANSCODER_GRPC_ADDR", "localhost:50052"),
+		TranscoderConnectTimeout: transcoderConnect,
+		TranscoderRetryWindow:    transcoderRetry,
+		IdleTimeout:              idleTimeout,
+		PublishReadTimeout:       publishReadTimeout,
+		PipelineBufferFrames:     bufferFrames,
+		IngestNode:               node,
 	}, nil
 }
