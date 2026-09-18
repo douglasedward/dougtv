@@ -139,6 +139,15 @@ Update this file after every meaningful implementation change.
   racing `server_shutdown` cannot blank what the real ending recorded.
   Asserted at both layers: the service directly, and over real gRPC.
   `pnpm --filter @dougtv/control test:int` — 26/26 pass.
+- **1b Task 15 (2026-09-18):** `POST /api/v1/playback-metrics` in
+  `analytics-api` — `parsePlaybackMetric` clamps latency to
+  `MAX_LATENCY_SECONDS`, checks the slug against a closed pattern, and
+  reduces `rendition` to the known ladder or `'unknown'`, because every
+  field from this unauthenticated endpoint becomes a metric value or
+  label. Records `playback_latency_seconds`/`playback_buffer_seconds`
+  histograms. CORS enabled on `control` so the player (a different
+  origin) can post. `pnpm --filter @dougtv/control test:int` — 29/29;
+  root `pnpm lint` boundary check clean.
 
 ## In Progress
 
@@ -146,7 +155,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 15: `POST /api/v1/playback-metrics`.
+- 1b Task 16: the player.
 
 ## Open Questions
 
