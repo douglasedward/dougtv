@@ -160,6 +160,13 @@ Update this file after every meaningful implementation change.
   `packages/tsconfig/nextjs.json` gained `lib: DOM`/`DOM.Iterable`
   (first DOM-touching code in `apps/web`; `base.json` is ES2022-only
   for the server-side packages sharing it).
+- **1b Task 17 (2026-09-18):** `scripts/stream-test.sh` now asserts the
+  full Phase 1b path — master playlist, all three renditions, every
+  listed segment actually fetchable (the Task 8 ordering rule), and
+  renditions recorded on the session row — alongside 1a's assertions.
+  Ran clean against the real local stack. The plan's 4s settle time
+  measured too tight here (~7s observed for ffmpeg-close → final
+  upload → `EndSession` end to end); bumped to 8s.
 
 ## In Progress
 
@@ -167,7 +174,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 17: `make stream-test` asserts the whole path.
+- 1b Task 18: CI and the in-cluster smoke run.
 
 ## Open Questions
 
