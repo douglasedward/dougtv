@@ -133,6 +133,12 @@ Update this file after every meaningful implementation change.
   health port to 8080, which crashes one when both run natively side by
   side (spec §8.3's own loop) — fixed by giving `run-transcoder`
   `PORT=8081`.
+- **1b Task 14 (2026-09-18):** `StreamSessionService.end` and the gRPC
+  controller now carry `renditions` (the column already existed, added
+  ahead of need in Phase 1a — no migration). Idempotent `end()` means a
+  racing `server_shutdown` cannot blank what the real ending recorded.
+  Asserted at both layers: the service directly, and over real gRPC.
+  `pnpm --filter @dougtv/control test:int` — 26/26 pass.
 
 ## In Progress
 
@@ -140,7 +146,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 14: `control` records what was produced.
+- 1b Task 15: `POST /api/v1/playback-metrics`.
 
 ## Open Questions
 
