@@ -44,6 +44,12 @@ Update this file after every meaningful implementation change.
   `quay.io/minio/*` (Docker Hub withdrew them — see CLAUDE.md's Tooling
   traps), and ClickHouse's host-side Compose port moved 9000 → 9004 to
   free 9000 for MinIO's S3 API (nothing uses ClickHouse's port yet).
+- **1b Task 3 (2026-09-18):** `packages/go/flv` — tag encoding
+  (`FileHeader`, `Tag`/`AppendTag`) and the sequence-header `Cache`
+  (`IsKeyframe`, `IsAVCSequenceHeader`, `IsAACSequenceHeader`). Built
+  test-first per the plan. `ingest`'s `pipeline.IsKeyframe` now delegates
+  to it. `go test ./packages/go/flv/... ./services/edge/ingest/... -race`
+  and `make lint`/`make test` pass.
 
 ## In Progress
 
@@ -51,7 +57,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 3: `packages/go/flv` — tag encoding and sequence headers.
+- 1b Task 4: `transcoder` skeleton on the shared template.
 
 ## Open Questions
 
