@@ -50,6 +50,12 @@ Update this file after every meaningful implementation change.
   test-first per the plan. `ingest`'s `pipeline.IsKeyframe` now delegates
   to it. `go test ./packages/go/flv/... ./services/edge/ingest/... -race`
   and `make lint`/`make test` pass.
+- **1b Task 4 (2026-09-18):** `services/media/transcoder` skeleton — config
+  (test-first, same validation shape as `ingest`'s), OTel metrics, and
+  `main.go` on the Phase 0 template (telemetry → health → gRPC → HTTP,
+  drain-then-teardown). Proved live: `/healthz` and `/readyz` answered,
+  SIGTERM drained and logged `stopped cleanly` after `DRAIN_DELAY`. The
+  gRPC server has no service registered yet — Task 10.
 
 ## In Progress
 
@@ -57,7 +63,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 4: `transcoder` skeleton on the shared template.
+- 1b Task 5: the ladder, as ffmpeg arguments.
 
 ## Open Questions
 
