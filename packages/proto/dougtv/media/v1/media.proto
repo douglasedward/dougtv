@@ -1,0 +1,64 @@
+syntax = "proto3";
+package dougtv.media.v1;
+
+option go_package = "github.com/douglasedward/dougtv/packages/proto/gen/go/dougtv/media/v1;mediav1";
+
+// MediaService receives one publisher's decoded frames.
+//
+// Client-streaming, ingest -> transcoder. The single response arrives
+// when the publisher disconnects and the ladder has been flushed, which
+// is why renditions are recorded at the end of a session rather than at
+// its start. Promote to bidirectional only if transcoder turns out to
+// need an in-band signal back to ingest; there is no such need today,
+// and HTTP/2 flow control already carries the backpressure signal.
+service MediaService {
+  rpc IngestMedia(stream IngestMediaRequest) returns (IngestMediaResponse);
+}
+
+// The first message on a stream must be `open`; every later message must
+// be `frame`. A stream that opens twice, or sends media before opening,
+// is a client bug and is refused.
+message IngestMediaRequest {
+  oneof payload {
+    StreamOpen open = 1;
+    MediaFrame frame = 2;
+  }
+}
+
+message StreamOpen {
+  // control's session id. May be empty: session bookkeeping fails open,
+  // so a publisher can be live without a row. The transcoder must not
+  // treat an empty id as a reason to refuse media.
+  string session_id = 1;
+  string channel_id = 2;
+  // Slug, not id, is what the playback URL is built from.
+  string channel_slug = 3;
+  string ingest_node = 4;
+}
+
+enum FrameKind {
+  FRAME_KIND_UNSPECIFIED = 0;
+  FRAME_KIND_AUDIO = 1;
+  FRAME_KIND_VIDEO = 2;
+  FRAME_KIND_METADATA = 3;
+}
+
+message MediaFrame {
+  FrameKind kind = 1;
+  // RTMP message timestamp, milliseconds, as sent by the publisher.
+  uint32 timestamp_ms = 2;
+  bool keyframe = 3;
+  // One FLV tag body — exactly the bytes RTMP carried, unwrapped.
+  bytes payload = 4;
+}
+
+message IngestMediaResponse {
+  // What the ladder actually produced, e.g. ["1080p","720p","480p"].
+  repeated string renditions = 1;
+  uint64 frames_received = 2;
+  uint64 segments_uploaded = 3;
+  // How many times the supervisor had to restart ffmpeg. Non-zero means
+  // the playlist carries EXT-X-DISCONTINUITY.
+  uint32 encoder_restarts = 4;
+  string playback_url = 5;
+}

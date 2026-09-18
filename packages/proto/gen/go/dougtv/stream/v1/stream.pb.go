@@ -286,9 +286,13 @@ func (x *StartSessionResponse) GetSessionId() string {
 }
 
 type EndSessionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Reason        EndReason              `protobuf:"varint,2,opt,name=reason,proto3,enum=dougtv.stream.v1.EndReason" json:"reason,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Reason    EndReason              `protobuf:"varint,2,opt,name=reason,proto3,enum=dougtv.stream.v1.EndReason" json:"reason,omitempty"`
+	// What the transcoder produced for this session, from the media RPC's
+	// summary. Empty when the session never reached the transcoder — a
+	// rejected publish, or a downstream failure before the first segment.
+	Renditions    []string `protobuf:"bytes,3,rep,name=renditions,proto3" json:"renditions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -335,6 +339,13 @@ func (x *EndSessionRequest) GetReason() EndReason {
 		return x.Reason
 	}
 	return EndReason_END_REASON_UNSPECIFIED
+}
+
+func (x *EndSessionRequest) GetRenditions() []string {
+	if x != nil {
+		return x.Renditions
+	}
+	return nil
 }
 
 type EndSessionResponse struct {
@@ -393,11 +404,14 @@ const file_dougtv_stream_v1_stream_proto_rawDesc = "" +
 	"ingestNode\"5\n" +
 	"\x14StartSessionResponse\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"g\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"\x87\x01\n" +
 	"\x11EndSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x123\n" +
-	"\x06reason\x18\x02 \x01(\x0e2\x1b.dougtv.stream.v1.EndReasonR\x06reason\"\x14\n" +
+	"\x06reason\x18\x02 \x01(\x0e2\x1b.dougtv.stream.v1.EndReasonR\x06reason\x12\x1e\n" +
+	"\n" +
+	"renditions\x18\x03 \x03(\tR\n" +
+	"renditions\"\x14\n" +
 	"\x12EndSessionResponse*\xcb\x01\n" +
 	"\tEndReason\x12\x1a\n" +
 	"\x16END_REASON_UNSPECIFIED\x10\x00\x12%\n" +

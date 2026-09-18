@@ -60,6 +60,11 @@ enum EndReason {
 message EndSessionRequest {
   string session_id = 1;
   EndReason reason = 2;
+
+  // What the transcoder produced for this session, from the media RPC's
+  // summary. Empty when the session never reached the transcoder — a
+  // rejected publish, or a downstream failure before the first segment.
+  repeated string renditions = 3;
 }
 
 message EndSessionResponse {}
