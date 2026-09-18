@@ -116,6 +116,23 @@ Update this file after every meaningful implementation change.
   ffmpeg), then `ErrDownstream` on a second break. Two new metrics,
   `ingest_downstream_reconnects`/`_failures`. Not yet wired into
   `main.go` or `rtmp.Options.NewSink` — that's Task 13.
+- **1b Task 13 (2026-09-18) — the pipeline moved real video end to
+  end.** `transcoder.Sink` wired into `ingest`'s `main.go`;
+  `Authenticator.EndSession` and `auth.Client.EndSession` carry
+  renditions; `conn.finish` reads them from the sink via an optional
+  `Renditions() []string` interface. Proved live per spec §8.3: control
+  + transcoder + ingest running natively, 20s of real ffmpeg video
+  published over RTMP — master playlist named all three variants,
+  media playlists carried `EXT-X-PROGRAM-DATE-TIME`, segments landed in
+  MinIO with correct `Content-Type`/`Cache-Control`, zero encoder
+  restarts, work directory cleaned up on close. Along the way: two
+  environment issues, not code — a stale Colima port-forward left over
+  from the Task 11 network incident meant Postgres accepted internal
+  connections but wasn't reachable from the host until its container
+  was recreated; and `ingest`/`transcoder` both default their HTTP
+  health port to 8080, which crashes one when both run natively side by
+  side (spec §8.3's own loop) — fixed by giving `run-transcoder`
+  `PORT=8081`.
 
 ## In Progress
 
@@ -123,7 +140,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 13: wire the sink in, and carry renditions to `control`.
+- 1b Task 14: `control` records what was produced.
 
 ## Open Questions
 
