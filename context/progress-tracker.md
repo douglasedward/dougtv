@@ -62,6 +62,13 @@ Update this file after every meaningful implementation change.
   against real ffmpeg 9.0.1: `testsrc` → master playlist naming all
   three variants, `EXT-X-PROGRAM-DATE-TIME` present, `.ts` segments per
   rendition.
+- **1b Task 6 (2026-09-18):** `internal/encoder`'s `Supervisor` —
+  restarts ffmpeg on stalled *output* (spec §3.3), not on liveness;
+  bounded restart budget; prelude replay on restart; `Write` blocks
+  through to the process so backpressure reaches ingest's pipeline
+  rather than buffering here. `FFmpegStarter` wraps the real binary.
+  `go test ./services/media/transcoder/internal/encoder/... -race
+  -count=5` is clean.
 
 ## In Progress
 
@@ -69,7 +76,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 6: the supervisor — restart on stalled output, not on death.
+- 1b Task 7: the MinIO uploader.
 
 ## Open Questions
 
