@@ -1,0 +1,83 @@
+# Progress Tracker
+
+Update this file after every meaningful implementation change.
+
+## Current Phase
+
+- **Phase 1b: transcode ladder → HLS → MinIO → player.** Not started.
+
+| Phase | Scope                                                   | Exit criterion                                           | Status               |
+| ----- | ------------------------------------------------------- | -------------------------------------------------------- | -------------------- |
+| 0     | Topology collapse, defect fixes, k3d, observability, CI | Go service deploys via CI, traces queryable in Tempo     | ✅ Done (2026-08-19) |
+| 1a    | RTMP ingest + control persistence and gRPC              | Publisher holds a session; bad key refused <200ms        | ✅ Done (2026-08-20) |
+| 1b    | Transcode ladder → HLS → MinIO → player                 | OBS to browser at three renditions, latency measured     | ⬜ Next              |
+| 2     | NATS JetStream spine, envelope, idempotent consumers    | Consumer killed and replayed with zero duplicate effects | ⬜                   |
+| 3     | `ws-gateway` + `chat` under load; moderation hop        | 10k connections, published p99, degradation postmortem   | ⬜                   |
+| 4     | Events → ClickHouse → live dashboard                    | Sub-second viewer graph under 10k simulated viewers      | ⬜                   |
+
+## Current Goal
+
+- Execute `docs/superpowers/plans/2026-08-20-phase-1b-transcode-and-delivery.md`
+  (21 tasks), starting at Task 1.
+
+## Completed
+
+- **Phase 0:** 22 services collapsed to `control` + `ws-gateway`; nine
+  scaffold defects fixed; k3d cluster, Helm observability stack, CI.
+  `make smoke` asserts traces reach Tempo.
+- **Phase 1a:** hand-rolled RTMP in `ingest`; `control` persistence and gRPC
+  `StreamService`; fail-closed key validation (p99 11.6 ms against 200 ms);
+  deploy of both to k3d; CI integration tests and an end-to-end publish
+  assertion. Results: `docs/phase-1a-results.md`.
+- **1b preparation (2026-09-18):** the plan was checked against the code (no
+  commits since it was written, so no drift), its five spec deviations were
+  signed off, and it was committed. The `context/` files were filled in.
+
+## In Progress
+
+- None.
+
+## Next Up
+
+- 1b Task 1: the `dougtv.media.v1` contract, and renditions on `EndSession`.
+- Then Task 2 (MinIO locally, in-cluster, and as config) and Task 3
+  (`packages/go/flv`).
+
+## Open Questions
+
+Known gaps from Phase 1a, deliberately **not** closed before 1b (decided
+2026-09-18):
+
+- OBS has never been used; ffmpeg stands in for it. Closing this takes OBS
+  plus `DURATION=300 make stream-test`.
+- The longest publish tested is 10 s, so the ack window has not been observed
+  across a long broadcast.
+- The in-cluster path is exercised only by CI's `deploy-smoke`, not locally.
+
+## Architecture Decisions
+
+Standing decisions are in `architecture.md` and
+`docs/adr/0001-architecture-reframe.md`. Recent ones:
+
+- **1b deviations, all signed off 2026-09-18:**
+  1. The `transcoder` image is `alpine:3.21` + ffmpeg, not distroless. It
+     needs ffmpeg; non-root, read-only root and dropped capabilities are kept.
+  2. Renditions reach `control` on `EndSession`, not a new RPC, so they are
+     written once at session close. Nothing reads them during a broadcast.
+  3. FLV encoding lives in `packages/go/flv`, because it has two consumers.
+  4. `apps/web` gets vitest, because the latency arithmetic is the published
+     number.
+  5. The uploader polls every 200 ms rather than using `fsnotify`, because it
+     shares the stall watchdog's timer.
+
+## Session Notes
+
+- Local Go is 1.27.1; the project pins 1.26, which it builds fine.
+- `pipeline.Sink` is the 1b seam: `rtmp.Options.NewSink` swaps `DiscardSink`
+  for the transcoder client, and the buffer, drop policy and counters start
+  doing real work unchanged.
+- The drop counter reads zero in 1a because `DiscardSink` never blocks. The
+  transcoder is the first consumer that can stall.
+- testcontainers ignores the Docker CLI context under Colima;
+  `services/control/test/support/docker-host.ts` resolves it as a jest
+  `globalSetup`.
