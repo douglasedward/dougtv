@@ -69,6 +69,16 @@ Update this file after every meaningful implementation change.
   rather than buffering here. `FFmpegStarter` wraps the real binary.
   `go test ./services/media/transcoder/internal/encoder/... -race
   -count=5` is clean.
+- **1b Task 7 (2026-09-18):** `internal/store` — the MinIO uploader
+  (`ContentType`, `CacheControl`: `no-cache` for playlists, hard
+  `max-age` for segments). Verified against real MinIO via
+  testcontainers (`quay.io/minio/minio`, same reason as Task 2).
+  Along the way, `testcontainers-go` transitively bumped `otelhttp` to
+  v0.69.0, which removed `WithRouteTag`; `telemetry.Route` now uses the
+  `Labeler` otelhttp puts in the request context instead — see
+  `packages/go/telemetry/http.go`. `make test`, `make lint`, and
+  `make test-int` (control's 22 + Go's `-tags integration`, MinIO
+  included) all pass.
 
 ## In Progress
 
@@ -76,7 +86,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- 1b Task 7: the MinIO uploader.
+- 1b Task 8: the publisher — segments before the playlists that reference them.
 
 ## Open Questions
 
