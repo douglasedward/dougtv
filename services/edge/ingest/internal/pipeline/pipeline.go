@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/douglasedward/dougtv/packages/go/flv"
 	"github.com/douglasedward/dougtv/services/edge/ingest/internal/metrics"
 )
 
@@ -34,10 +35,13 @@ type Frame struct {
 	Payload   []byte
 }
 
-// IsKeyframe reports whether an FLV video tag body is a keyframe. The
-// high nibble of the first byte is the frame type; 1 is "key frame".
+// IsKeyframe reports whether an FLV video tag body is a keyframe.
+//
+// Delegates to packages/go/flv, which is now the single definition —
+// transcoder needs the same predicate and two copies of a bit-twiddle
+// is one too many.
 func IsKeyframe(flvVideoPayload []byte) bool {
-	return len(flvVideoPayload) > 0 && flvVideoPayload[0]>>4 == 1
+	return flv.IsKeyframe(flvVideoPayload)
 }
 
 // Pipeline moves frames from the read loop to a Sink without ever
