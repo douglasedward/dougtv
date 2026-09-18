@@ -40,7 +40,11 @@ services:
     image: clickhouse/clickhouse-server:24-alpine
     ports:
       - '8123:8123'
-      - '9000:9000'
+      # Host side moved off 9000: MinIO's S3 API claims that port below,
+      # and every later Phase 1b default hardcodes localhost:9000 for
+      # MinIO. Nothing in the repo talks to ClickHouse yet (Phase 4), so
+      # this side is free to move. Container-internal port is unchanged.
+      - '9004:9000'
     volumes:
       - clickhouse_data:/var/lib/clickhouse
     ulimits:
@@ -57,9 +61,52 @@ services:
     volumes:
       - meilisearch_data:/meili_data
 
+  # HLS origin. The player fetches segments from here directly: proxying
+  # them through Next.js would tax every latency reading, which is the
+  # one number this phase exists to publish.
+  #
+  # Pulled from quay.io, not Docker Hub: MinIO withdrew minio/minio and
+  # minio/mc from Docker Hub (pull access denied). Same tags, quay.io/minio/*.
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: dougtv
+      MINIO_ROOT_PASSWORD: dougtv-secret
+      # The browser fetches segments cross-origin from the Next dev
+      # server. Without this every request fails CORS preflight and the
+      # player reports a network error that looks like a transcoder bug.
+      MINIO_API_CORS_ALLOW_ORIGIN: '*'
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Creates the bucket and opens it for anonymous reads. Runs to
+  # completion and exits; `docker compose up -d` leaves it stopped.
+  minio-init:
+    image: quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        mc alias set local http://minio:9000 dougtv dougtv-secret &&
+        mc mb --ignore-existing local/dougtv-hls &&
+        mc anonymous set download local/dougtv-hls
+
 volumes:
   postgres_data:
   redis_data:
   nats_data:
   clickhouse_data:
   meilisearch_data:
+  minio_data:

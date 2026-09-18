@@ -69,3 +69,4 @@ docker compose -f infra/compose/docker-compose.infra.yml \
 - **`make` excludes `node_modules` from the Go package list.** A vendored Go package with no `go.mod` gets absorbed into this module and would otherwise be built, vetted and tested. Use the same `go list ./... | grep -v /node_modules/` guard in any new target.
 - **k3s has no macOS build.** The cluster is k3d (k3s in Docker). Never run the `get.k3s.io` installer here.
 - **Do not build images while the observability stack is running locally.** The 6 GB Colima VM hit load average 64 doing that. In-cluster verification belongs in CI.
+- **`minio/minio` and `minio/mc` are gone from Docker Hub** (`pull access denied ... repository does not exist`); MinIO withdrew them there. The same tags are on `quay.io/minio/minio` and `quay.io/minio/mc` — use those registries for any MinIO image, pinned the same way.
