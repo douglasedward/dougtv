@@ -29,21 +29,21 @@ distinct runtime, or a hard problem worth isolating. Target: 7 services + 1
 frontend + 1 load harness. Services are created in the phase that builds them,
 never scaffolded ahead. A missing directory is deliberate.
 
-| Path                                             | Owns                                                                  | Exists          |
-| ------------------------------------------------ | --------------------------------------------------------------------- | --------------- |
-| `services/edge/ingest`                           | RTMP lifecycle, stream-key auth, the bounded frame pipeline           | ✅ 1a           |
-| `services/edge/ws-gateway`                       | 10k viewer connections, backpressure, drain. Instrumentation template | ✅ 0 (skeleton) |
-| `services/control`                               | All CRUD, as ten modules; sole Postgres writer; gRPC `StreamService`  | ✅              |
-| `services/media/transcoder`                      | ffmpeg ladder, HLS segmenting, MinIO upload; absorbs `thumbnail`      | ✅ 1b (skeleton) |
-| `services/realtime/chat`                         | Ordering, rate limits, moderation hop, fanout; absorbs `presence`     | 3               |
-| `services/analytics/ingest`                      | Batching, at-least-once dedup into ClickHouse                         | 4               |
-| `services/ml/moderation`                         | Synchronous classification in the chat hot path                       | 3               |
-| `apps/web`                                       | Player and studio, as route groups in one Next.js app                 | ✅ (skeleton)   |
-| `tools/loadgen`                                  | Go load harness                                                       | 3               |
-| `packages/go/{telemetry,health,shutdown,envcfg}` | Shared Go runtime primitives                                          | ✅              |
-| `packages/go/flv`                                | FLV tag encoding, sequence-header cache; shared by `ingest`/`transcoder` | ✅ 1b         |
-| `packages/proto`                                 | `.proto` sources and committed generated Go/TS code                   | ✅              |
-| `infra/{compose,k3d,k8s,observability}`          | Local deps, cluster, manifests, Helm values                           | ✅              |
+| Path                                             | Owns                                                                     | Exists           |
+| ------------------------------------------------ | ------------------------------------------------------------------------ | ---------------- |
+| `services/edge/ingest`                           | RTMP lifecycle, stream-key auth, the bounded frame pipeline              | ✅ 1a            |
+| `services/edge/ws-gateway`                       | 10k viewer connections, backpressure, drain. Instrumentation template    | ✅ 0 (skeleton)  |
+| `services/control`                               | All CRUD, as ten modules; sole Postgres writer; gRPC `StreamService`     | ✅               |
+| `services/media/transcoder`                      | ffmpeg ladder, HLS segmenting, MinIO upload; absorbs `thumbnail`         | ✅ 1b (skeleton) |
+| `services/realtime/chat`                         | Ordering, rate limits, moderation hop, fanout; absorbs `presence`        | 3                |
+| `services/analytics/ingest`                      | Batching, at-least-once dedup into ClickHouse                            | 4                |
+| `services/ml/moderation`                         | Synchronous classification in the chat hot path                          | 3                |
+| `apps/web`                                       | Player and studio, as route groups in one Next.js app                    | ✅ (skeleton)    |
+| `tools/loadgen`                                  | Go load harness                                                          | 3                |
+| `packages/go/{telemetry,health,shutdown,envcfg}` | Shared Go runtime primitives                                             | ✅               |
+| `packages/go/flv`                                | FLV tag encoding, sequence-header cache; shared by `ingest`/`transcoder` | ✅ 1b            |
+| `packages/proto`                                 | `.proto` sources and committed generated Go/TS code                      | ✅               |
+| `infra/{compose,k3d,k8s,observability}`          | Local deps, cluster, manifests, Helm values                              | ✅               |
 
 **`control` is one app, not ten services.** The tenth CRUD service teaches
 nothing the second did, and two of them already shared a database. Boundaries

@@ -172,7 +172,7 @@ Nothing downstream compiles until the contract exists, and nothing can be stored
   - `mediav1.IngestMediaResponse{ Renditions []string; FramesReceived, SegmentsUploaded uint64; EncoderRestarts uint32; PlaybackUrl string }`
   - `streamv1.EndSessionRequest.Renditions []string`
 
-**Naming is constrained by buf lint.** `buf.yaml` uses the `STANDARD` category, which includes `RPC_REQUEST_STANDARD_NAME` and `RPC_RESPONSE_STANDARD_NAME`: the messages *must* be `IngestMediaRequest` and `IngestMediaResponse`. A `MediaPacket`/`MediaSummary` pair fails `pnpm lint` and CI's `proto` job.
+**Naming is constrained by buf lint.** `buf.yaml` uses the `STANDARD` category, which includes `RPC_REQUEST_STANDARD_NAME` and `RPC_RESPONSE_STANDARD_NAME`: the messages _must_ be `IngestMediaRequest` and `IngestMediaResponse`. A `MediaPacket`/`MediaSummary` pair fails `pnpm lint` and CI's `proto` job.
 
 - [ ] **Step 1: Write the media contract**
 
@@ -329,44 +329,44 @@ Use whichever tags actually pulled in every file below, and keep the two consist
 Append to `infra/compose/docker-compose.infra.yml`, inside `services:` and before the `volumes:` block:
 
 ```yaml
-  # HLS origin. The player fetches segments from here directly: proxying
-  # them through Next.js would tax every latency reading, which is the
-  # one number this phase exists to publish.
-  minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
-    command: ['server', '/data', '--console-address', ':9001']
-    environment:
-      MINIO_ROOT_USER: dougtv
-      MINIO_ROOT_PASSWORD: dougtv-secret
-      # The browser fetches segments cross-origin from the Next dev
-      # server. Without this every request fails CORS preflight and the
-      # player reports a network error that looks like a transcoder bug.
-      MINIO_API_CORS_ALLOW_ORIGIN: '*'
-    ports:
-      - '9000:9000'
-      - '9001:9001'
-    volumes:
-      - minio_data:/data
-    healthcheck:
-      test: ['CMD', 'mc', 'ready', 'local']
-      interval: 5s
-      timeout: 5s
-      retries: 10
+# HLS origin. The player fetches segments from here directly: proxying
+# them through Next.js would tax every latency reading, which is the
+# one number this phase exists to publish.
+minio:
+  image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+  command: ['server', '/data', '--console-address', ':9001']
+  environment:
+    MINIO_ROOT_USER: dougtv
+    MINIO_ROOT_PASSWORD: dougtv-secret
+    # The browser fetches segments cross-origin from the Next dev
+    # server. Without this every request fails CORS preflight and the
+    # player reports a network error that looks like a transcoder bug.
+    MINIO_API_CORS_ALLOW_ORIGIN: '*'
+  ports:
+    - '9000:9000'
+    - '9001:9001'
+  volumes:
+    - minio_data:/data
+  healthcheck:
+    test: ['CMD', 'mc', 'ready', 'local']
+    interval: 5s
+    timeout: 5s
+    retries: 10
 
-  # Creates the bucket and opens it for anonymous reads. Runs to
-  # completion and exits; `docker compose up -d` leaves it stopped.
-  minio-init:
-    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        mc alias set local http://minio:9000 dougtv dougtv-secret &&
-        mc mb --ignore-existing local/dougtv-hls &&
-        mc anonymous set download local/dougtv-hls
+# Creates the bucket and opens it for anonymous reads. Runs to
+# completion and exits; `docker compose up -d` leaves it stopped.
+minio-init:
+  image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+  depends_on:
+    minio:
+      condition: service_healthy
+  entrypoint:
+    - /bin/sh
+    - -c
+    - |
+      mc alias set local http://minio:9000 dougtv dougtv-secret &&
+      mc mb --ignore-existing local/dougtv-hls &&
+      mc anonymous set download local/dougtv-hls
 ```
 
 And add `minio_data:` to the `volumes:` block at the bottom of the file.
@@ -5309,12 +5309,12 @@ resources:
 In `infra/k8s/services/ingest/deployment.yaml`, add to the container's `env:` list:
 
 ```yaml
-            - name: TRANSCODER_GRPC_ADDR
-              value: 'transcoder.dougtv.svc.cluster.local:50052'
-            - name: TRANSCODER_CONNECT_TIMEOUT
-              value: '2s'
-            - name: TRANSCODER_RETRY_WINDOW
-              value: '2s'
+- name: TRANSCODER_GRPC_ADDR
+  value: 'transcoder.dougtv.svc.cluster.local:50052'
+- name: TRANSCODER_CONNECT_TIMEOUT
+  value: '2s'
+- name: TRANSCODER_RETRY_WINDOW
+  value: '2s'
 ```
 
 These are read by the config change in Task 13; setting them now keeps the manifest and the code in the same shape.
@@ -6428,40 +6428,40 @@ git commit -m "feat(ingest): stream to transcoder and record renditions on the s
 Add to `services/control/test/stream-session.int-spec.ts`, inside the existing describe block:
 
 ```ts
-  it('records the renditions the transcoder produced', async () => {
-    const sessionId = await service.start(channelId, 'node-1');
+it('records the renditions the transcoder produced', async () => {
+  const sessionId = await service.start(channelId, 'node-1');
 
-    await service.end(sessionId, 'publisher_disconnected', ['1080p', '720p', '480p']);
+  await service.end(sessionId, 'publisher_disconnected', ['1080p', '720p', '480p']);
 
-    const [row] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
-    expect(row.renditions).toEqual(['1080p', '720p', '480p']);
-    expect(row.endReason).toBe('publisher_disconnected');
-  });
+  const [row] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
+  expect(row.renditions).toEqual(['1080p', '720p', '480p']);
+  expect(row.endReason).toBe('publisher_disconnected');
+});
 
-  it('leaves renditions empty when the session never reached the transcoder', async () => {
-    const sessionId = await service.start(channelId, 'node-1');
+it('leaves renditions empty when the session never reached the transcoder', async () => {
+  const sessionId = await service.start(channelId, 'node-1');
 
-    // A downstream failure before the first segment, or a session that
-    // ended before the summary arrived. The column stays [] rather
-    // than becoming null, so consumers never branch on two empties.
-    await service.end(sessionId, 'downstream_failure');
+  // A downstream failure before the first segment, or a session that
+  // ended before the summary arrived. The column stays [] rather
+  // than becoming null, so consumers never branch on two empties.
+  await service.end(sessionId, 'downstream_failure');
 
-    const [row] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
-    expect(row.renditions).toEqual([]);
-  });
+  const [row] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
+  expect(row.renditions).toEqual([]);
+});
 
-  it('does not overwrite renditions on a second end', async () => {
-    const sessionId = await service.start(channelId, 'node-1');
-    await service.end(sessionId, 'read_timeout', ['1080p']);
+it('does not overwrite renditions on a second end', async () => {
+  const sessionId = await service.start(channelId, 'node-1');
+  await service.end(sessionId, 'read_timeout', ['1080p']);
 
-    // The isNull(endedAt) predicate makes end() idempotent; a racing
-    // shutdown path must not blank what the real ending recorded.
-    await service.end(sessionId, 'server_shutdown', []);
+  // The isNull(endedAt) predicate makes end() idempotent; a racing
+  // shutdown path must not blank what the real ending recorded.
+  await service.end(sessionId, 'server_shutdown', []);
 
-    const [row] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
-    expect(row.renditions).toEqual(['1080p']);
-    expect(row.endReason).toBe('read_timeout');
-  });
+  const [row] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
+  expect(row.renditions).toEqual(['1080p']);
+  expect(row.endReason).toBe('read_timeout');
+});
 ```
 
 Make sure `eq` and `sessions` are imported at the top of the file if they are not already.
@@ -6529,18 +6529,18 @@ interface EndSessionRequest {
 Add to `services/control/test/stream-grpc.int-spec.ts`, using whatever client helper the file already builds:
 
 ```ts
-  it('persists renditions sent on EndSession', async () => {
-    const { sessionId } = await client.startSession({ channelId, ingestNode: 'node-1' });
+it('persists renditions sent on EndSession', async () => {
+  const { sessionId } = await client.startSession({ channelId, ingestNode: 'node-1' });
 
-    await client.endSession({
-      sessionId,
-      reason: 'END_REASON_PUBLISHER_DISCONNECTED',
-      renditions: ['1080p', '720p', '480p'],
-    });
-
-    const [row] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
-    expect(row.renditions).toEqual(['1080p', '720p', '480p']);
+  await client.endSession({
+    sessionId,
+    reason: 'END_REASON_PUBLISHER_DISCONNECTED',
+    renditions: ['1080p', '720p', '480p'],
   });
+
+  const [row] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
+  expect(row.renditions).toEqual(['1080p', '720p', '480p']);
+});
 ```
 
 - [ ] **Step 6: Run the integration suite**
@@ -6722,7 +6722,9 @@ export function parsePlaybackMetric(body: unknown): PlaybackMetric | null {
 
   const rawRendition = raw.rendition;
   const rendition =
-    typeof rawRendition === 'string' && KNOWN_RENDITIONS.has(rawRendition) ? rawRendition : 'unknown';
+    typeof rawRendition === 'string' && KNOWN_RENDITIONS.has(rawRendition)
+      ? rawRendition
+      : 'unknown';
 
   return { channelSlug, latencySeconds, bufferSeconds, rendition };
 }
@@ -6805,13 +6807,13 @@ export type { PlaybackMetric } from './playback-metrics';
 In `services/control/src/main.ts`, after `const app = await NestFactory.create(AppModule);`:
 
 ```ts
-  // The player runs on a different origin (the Next dev server, or the
-  // web pod) and posts latency reports here. Without this every report
-  // fails preflight and the series is silently empty.
-  app.enableCors({
-    origin: process.env.CORS_ORIGIN ?? '*',
-    methods: ['GET', 'POST'],
-  });
+// The player runs on a different origin (the Next dev server, or the
+// web pod) and posts latency reports here. Without this every report
+// fails preflight and the series is silently empty.
+app.enableCors({
+  origin: process.env.CORS_ORIGIN ?? '*',
+  methods: ['GET', 'POST'],
+});
 ```
 
 - [ ] **Step 7: Write the HTTP-level test**
@@ -7497,8 +7499,8 @@ git commit -m "test: assert the published HLS ladder end to end"
 In `.github/workflows/ci.yml`, add to the `images` job matrix:
 
 ```yaml
-          - name: transcoder
-            dockerfile: services/media/transcoder/Dockerfile
+- name: transcoder
+  dockerfile: services/media/transcoder/Dockerfile
 ```
 
 - [ ] **Step 2: Run the Go integration tests**
@@ -7506,18 +7508,18 @@ In `.github/workflows/ci.yml`, add to the `images` job matrix:
 Add a job to `.github/workflows/ci.yml`:
 
 ```yaml
-  go-integration:
-    name: Go integration — uploader against real MinIO
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26'
-          cache: true
-      # Behind a build tag so `make test` stays Docker-free; the runner
-      # has Docker, so this is where it runs.
-      - run: go test -tags integration ./services/media/transcoder/... -count=1
+go-integration:
+  name: Go integration — uploader against real MinIO
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-go@v5
+      with:
+        go-version: '1.26'
+        cache: true
+    # Behind a build tag so `make test` stays Docker-free; the runner
+    # has Docker, so this is where it runs.
+    - run: go test -tags integration ./services/media/transcoder/... -count=1
 ```
 
 - [ ] **Step 3: Extend the smoke run**
@@ -7525,38 +7527,38 @@ Add a job to `.github/workflows/ci.yml`:
 In `.github/workflows/deploy-smoke.yml`, after the `Deploy control and ingest` step, add:
 
 ```yaml
-      - name: Deploy transcoder
-        run: make deploy-transcoder
+- name: Deploy transcoder
+  run: make deploy-transcoder
 ```
 
 and change the publish step to forward MinIO as well, since the assertions now fetch from it:
 
 ```yaml
-      - name: Publish and assert the whole delivery path
-        env:
-          STREAM_KEY: ${{ steps.seed.outputs.key }}
-        run: |
-          kubectl -n dougtv port-forward svc/ingest 1935:1935 8080:8080 &
-          kubectl -n dougtv port-forward svc/postgres 5432:5432 &
-          kubectl -n dougtv port-forward svc/minio 9000:9000 &
-          # Give the forwards time to establish before ffmpeg dials.
-          sleep 8
-          ./scripts/stream-test.sh
+- name: Publish and assert the whole delivery path
+  env:
+    STREAM_KEY: ${{ steps.seed.outputs.key }}
+  run: |
+    kubectl -n dougtv port-forward svc/ingest 1935:1935 8080:8080 &
+    kubectl -n dougtv port-forward svc/postgres 5432:5432 &
+    kubectl -n dougtv port-forward svc/minio 9000:9000 &
+    # Give the forwards time to establish before ffmpeg dials.
+    sleep 8
+    ./scripts/stream-test.sh
 ```
 
 Add a trace assertion for the new service after the ingest one:
 
 ```yaml
-      - name: Assert a transcoder trace reached Tempo
-        run: ./infra/observability/smoke-trace.sh transcoder
+- name: Assert a transcoder trace reached Tempo
+  run: ./infra/observability/smoke-trace.sh transcoder
 ```
 
 And widen the failure diagnostics:
 
 ```yaml
-          kubectl -n dougtv logs -l app.kubernetes.io/name=transcoder --tail=200 --prefix || true
-          kubectl -n dougtv logs -l app.kubernetes.io/name=ingest --tail=200 --prefix || true
-          kubectl -n dougtv logs -l app.kubernetes.io/name=minio --tail=100 --prefix || true
+kubectl -n dougtv logs -l app.kubernetes.io/name=transcoder --tail=200 --prefix || true
+kubectl -n dougtv logs -l app.kubernetes.io/name=ingest --tail=200 --prefix || true
+kubectl -n dougtv logs -l app.kubernetes.io/name=minio --tail=100 --prefix || true
 ```
 
 - [ ] **Step 4: Check the runner can carry it**
@@ -7564,11 +7566,11 @@ And widen the failure diagnostics:
 The smoke job encodes three renditions of 720p on a two-core runner. Lower the publish resolution in CI rather than letting it time out — in the `Publish and assert` step, set:
 
 ```yaml
-        env:
-          STREAM_KEY: ${{ steps.seed.outputs.key }}
-          # A standard runner has two cores. 720p in, three renditions
-          # out, is already at its limit; 1080p in is beyond it.
-          FFMPEG_INPUT_SIZE: 854x480
+env:
+  STREAM_KEY: ${{ steps.seed.outputs.key }}
+  # A standard runner has two cores. 720p in, three renditions
+  # out, is already at its limit; 1080p in is beyond it.
+  FFMPEG_INPUT_SIZE: 854x480
 ```
 
 and make the script honour it, in `scripts/stream-test.sh`:
@@ -7582,7 +7584,7 @@ with the two `testsrc=size=...` occurrences using `$INPUT_SIZE`.
 Also raise the job's timeout, since transcoding is now part of it:
 
 ```yaml
-    timeout-minutes: 45
+timeout-minutes: 45
 ```
 
 - [ ] **Step 5: Push and watch**
@@ -8015,14 +8017,14 @@ Compare with the automated series. **If they disagree by more than a segment dur
 
 For one segment, account for every second between the publisher and the screen:
 
-| Stage | Where the number comes from |
-| --- | --- |
-| `rtmp.receive` → pipeline | the `rtmp.connection` span in Tempo |
-| encode + package | segment duration plus ffmpeg's own lag: compare a segment's `EXT-X-PROGRAM-DATE-TIME` with its file mtime |
-| publish poll | `UPLOAD_POLL_INTERVAL` — a known constant, up to 200ms |
-| upload | `segment_upload_duration_seconds` |
-| playlist visibility | up to one poll interval plus one upload |
-| player buffer | `playback_buffer_seconds` |
+| Stage                     | Where the number comes from                                                                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `rtmp.receive` → pipeline | the `rtmp.connection` span in Tempo                                                                       |
+| encode + package          | segment duration plus ffmpeg's own lag: compare a segment's `EXT-X-PROGRAM-DATE-TIME` with its file mtime |
+| publish poll              | `UPLOAD_POLL_INTERVAL` — a known constant, up to 200ms                                                    |
+| upload                    | `segment_upload_duration_seconds`                                                                         |
+| playlist visibility       | up to one poll interval plus one upload                                                                   |
+| player buffer             | `playback_buffer_seconds`                                                                                 |
 
 The stages must roughly sum to the measured latency. **If they do not, the gap is the finding** — an unaccounted three seconds is more interesting than a tidy total, and it is what the whole exercise is for.
 
@@ -8050,7 +8052,7 @@ In `CLAUDE.md`:
 - Add to the conventions section anything this phase established that is easy to undo by accident. Candidates, each of which cost real time to get right:
   - **`-hls_flags +temp_file` is load-bearing.** Without it the publisher uploads segments ffmpeg is still writing.
   - **Segments upload before the playlists that name them.** Reversing it 404s the live edge.
-  - **A restarted ffmpeg needs the FLV file header *and* the sequence headers replayed.** Codec configuration with no container makes it exit immediately.
+  - **A restarted ffmpeg needs the FLV file header _and_ the sequence headers replayed.** Codec configuration with no container makes it exit immediately.
   - **`transcoder`'s image is Alpine, not distroless**, because it executes ffmpeg — with the numeric UID rule unchanged.
   - **Playlists are served `no-cache`; segments are immutable.**
 - Update the "what Phase 1a left behind" section so it describes 1b's state instead.
@@ -8086,24 +8088,24 @@ gh run watch
 
 Checked against `docs/superpowers/specs/2026-08-20-phase-1-media-pipeline-design.md`, §3 through §9 (§1, §2 and §4.1–§4.3 were Phase 1a's).
 
-| Spec section | Requirement | Task |
-| --- | --- | --- |
-| §3.1 | One ffmpeg, three renditions, 2s segments, keyframes pinned | 5 |
-| §3.2 | Temp dir → Go uploader → MinIO; segment before playlist | 7, 8 |
-| §3.3 | Supervise output not liveness; restart with discontinuity; bounded budget | 6 |
-| §3.4 | `ingest → transcoder` retries once, then fails closed | 12 |
-| §3.5 | Per-stream isolation: process, directory, goroutine, labels | 9 |
-| §4.1 | `stream_session.renditions` populated | 14 |
-| §4.4 | `control` owns `POST /api/v1/playback-metrics` | 15 |
-| §5 | Master + three variants in MinIO; hls.js player; CORS; public bucket | 2, 16 |
-| §6 | Continuous series, calibration photograph, per-stage breakdown | 15, 16, 21 |
-| §7 | testcontainers against real MinIO; end-to-end `make stream-test` | 7, 17 |
-| §8.1 | `encoder_restarts`, `segment_upload_duration_seconds`, `playback_latency_seconds`; committed dashboard | 4, 15, 20 |
-| §8.2 | MinIO in Compose and k8s; `deploy-smoke` extended | 2, 18 |
-| §8.3 | Native development loop; cluster proven in CI | 13, 18 |
-| §8.4 | Three chaos scenarios | 19 |
+| Spec section | Requirement                                                                                            | Task       |
+| ------------ | ------------------------------------------------------------------------------------------------------ | ---------- |
+| §3.1         | One ffmpeg, three renditions, 2s segments, keyframes pinned                                            | 5          |
+| §3.2         | Temp dir → Go uploader → MinIO; segment before playlist                                                | 7, 8       |
+| §3.3         | Supervise output not liveness; restart with discontinuity; bounded budget                              | 6          |
+| §3.4         | `ingest → transcoder` retries once, then fails closed                                                  | 12         |
+| §3.5         | Per-stream isolation: process, directory, goroutine, labels                                            | 9          |
+| §4.1         | `stream_session.renditions` populated                                                                  | 14         |
+| §4.4         | `control` owns `POST /api/v1/playback-metrics`                                                         | 15         |
+| §5           | Master + three variants in MinIO; hls.js player; CORS; public bucket                                   | 2, 16      |
+| §6           | Continuous series, calibration photograph, per-stage breakdown                                         | 15, 16, 21 |
+| §7           | testcontainers against real MinIO; end-to-end `make stream-test`                                       | 7, 17      |
+| §8.1         | `encoder_restarts`, `segment_upload_duration_seconds`, `playback_latency_seconds`; committed dashboard | 4, 15, 20  |
+| §8.2         | MinIO in Compose and k8s; `deploy-smoke` extended                                                      | 2, 18      |
+| §8.3         | Native development loop; cluster proven in CI                                                          | 13, 18     |
+| §8.4         | Three chaos scenarios                                                                                  | 19         |
 
-Two spec items are deliberately not implemented, and both are named in the deviations section: renditions travel on `EndSession` rather than a new RPC (§4.1's *when*, not its *what*), and `transcoder` ships on Alpine rather than distroless.
+Two spec items are deliberately not implemented, and both are named in the deviations section: renditions travel on `EndSession` rather than a new RPC (§4.1's _when_, not its _what_), and `transcoder` ships on Alpine rather than distroless.
 
 Everything in §10 stays out of scope: no auth, no LL-HLS, no recording, no thumbnails, no NATS, no adaptive backpressure, no loadgen.
 

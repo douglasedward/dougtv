@@ -64,12 +64,12 @@ Update this file after every meaningful implementation change.
   three variants, `EXT-X-PROGRAM-DATE-TIME` present, `.ts` segments per
   rendition.
 - **1b Task 6 (2026-09-18):** `internal/encoder`'s `Supervisor` —
-  restarts ffmpeg on stalled *output* (spec §3.3), not on liveness;
+  restarts ffmpeg on stalled _output_ (spec §3.3), not on liveness;
   bounded restart budget; prelude replay on restart; `Write` blocks
   through to the process so backpressure reaches ingest's pipeline
   rather than buffering here. `FFmpegStarter` wraps the real binary.
   `go test ./services/media/transcoder/internal/encoder/... -race
-  -count=5` is clean.
+-count=5` is clean.
 - **1b Task 7 (2026-09-18):** `internal/store` — the MinIO uploader
   (`ContentType`, `CacheControl`: `no-cache` for playlists, hard
   `max-age` for segments). Verified against real MinIO via
@@ -122,18 +122,18 @@ Update this file after every meaningful implementation change.
   `Authenticator.EndSession` and `auth.Client.EndSession` carry
   renditions; `conn.finish` reads them from the sink via an optional
   `Renditions() []string` interface. Proved live per spec §8.3: control
-  + transcoder + ingest running natively, 20s of real ffmpeg video
-  published over RTMP — master playlist named all three variants,
-  media playlists carried `EXT-X-PROGRAM-DATE-TIME`, segments landed in
-  MinIO with correct `Content-Type`/`Cache-Control`, zero encoder
-  restarts, work directory cleaned up on close. Along the way: two
-  environment issues, not code — a stale Colima port-forward left over
-  from the Task 11 network incident meant Postgres accepted internal
-  connections but wasn't reachable from the host until its container
-  was recreated; and `ingest`/`transcoder` both default their HTTP
-  health port to 8080, which crashes one when both run natively side by
-  side (spec §8.3's own loop) — fixed by giving `run-transcoder`
-  `PORT=8081`.
+  - transcoder + ingest running natively, 20s of real ffmpeg video
+    published over RTMP — master playlist named all three variants,
+    media playlists carried `EXT-X-PROGRAM-DATE-TIME`, segments landed in
+    MinIO with correct `Content-Type`/`Cache-Control`, zero encoder
+    restarts, work directory cleaned up on close. Along the way: two
+    environment issues, not code — a stale Colima port-forward left over
+    from the Task 11 network incident meant Postgres accepted internal
+    connections but wasn't reachable from the host until its container
+    was recreated; and `ingest`/`transcoder` both default their HTTP
+    health port to 8080, which crashes one when both run natively side by
+    side (spec §8.3's own loop) — fixed by giving `run-transcoder`
+    `PORT=8081`.
 - **1b Task 14 (2026-09-18):** `StreamSessionService.end` and the gRPC
   controller now carry `renditions` (the column already existed, added
   ahead of need in Phase 1a — no migration). Idempotent `end()` means a

@@ -46,7 +46,9 @@ export function parsePlaybackMetric(body: unknown): PlaybackMetric | null {
 
   const rawRendition = raw.rendition;
   const rendition =
-    typeof rawRendition === 'string' && KNOWN_RENDITIONS.has(rawRendition) ? rawRendition : 'unknown';
+    typeof rawRendition === 'string' && KNOWN_RENDITIONS.has(rawRendition)
+      ? rawRendition
+      : 'unknown';
 
   return { channelSlug, latencySeconds, bufferSeconds, rendition };
 }
