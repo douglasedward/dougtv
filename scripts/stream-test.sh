@@ -20,6 +20,7 @@ STREAM_KEY="${STREAM_KEY:?STREAM_KEY must be set — run \`make seed\` and expor
 DURATION="${DURATION:-15}"
 HLS_BASE="${HLS_BASE:-http://localhost:9000/dougtv-hls}"
 CHANNEL_SLUG="${CHANNEL_SLUG:-}"
+INPUT_SIZE="${FFMPEG_INPUT_SIZE:-1280x720}"
 
 # Prefer a local psql. The docker fallback uses --network host, which does
 # not reach the host's Postgres on macOS, so it is the second choice.
@@ -46,7 +47,7 @@ before=$(psql_q "SELECT count(*) FROM stream_session.sessions" | tr -d '[:space:
 
 echo "==> publishing ${DURATION}s of test video to $RTMP_URL"
 ffmpeg -hide_banner -loglevel error \
-  -re -f lavfi -i "testsrc=size=1280x720:rate=30" \
+  -re -f lavfi -i "testsrc=size=$INPUT_SIZE:rate=30" \
   -f lavfi -i "sine=frequency=440" \
   -t "$DURATION" \
   -c:v libx264 -preset ultrafast -tune zerolatency -g 60 \
@@ -120,7 +121,7 @@ echo "    renditions = $renditions"
 
 echo "==> an invalid key is rejected"
 if ffmpeg -hide_banner -loglevel error \
-     -f lavfi -i "testsrc=size=320x240:rate=15" -t 2 \
+     -f lavfi -i "testsrc=size=$INPUT_SIZE:rate=15" -t 2 \
      -c:v libx264 -preset ultrafast \
      -f flv "$RTMP_URL/dtv_definitely_not_a_real_key" 2>/dev/null; then
   fail "an invalid stream key was accepted — validation must fail closed"
