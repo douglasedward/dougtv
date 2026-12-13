@@ -105,7 +105,7 @@ fail a clean drain); anything owning user-visible state uses `Add`.
 
 ## Data and Storage
 
-- Metadata in Postgres, written only by `control`. Media in MinIO, written
+- Metadata in Postgres, written only by `control`. Media in the S3 origin (SeaweedFS), written
   by `transcoder`.
 - Migrations never run from an init container; a `Job` runs them before
   rollout.

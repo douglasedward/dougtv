@@ -33,7 +33,7 @@
 
 ## Plan-level deviations from the spec
 
-**All five signed off on 2026-09-18, as written.** No alternative was chosen for any of them.
+**Deviations 1–5 signed off on 2026-09-18, as written.** No alternative was chosen for any of them. Deviation 6 was added and decided on 2026-12-13.
 
 **1. `transcoder`'s image is Alpine, not distroless.**
 
@@ -58,6 +58,14 @@ The player's latency arithmetic is the number this phase publishes, so it gets a
 **5. The output publisher polls rather than watching inodes.**
 
 `fsnotify` would be a new dependency for a loop that has to run on a timer anyway — the ffmpeg stall watchdog is a timer, and it reads the same directory scan. `UPLOAD_POLL_INTERVAL` defaults to 200ms and its contribution is a line in the latency breakdown rather than an unexamined constant.
+
+**6. The HLS origin is SeaweedFS, not MinIO.** _Added 2026-12-13, during Task 18; the switch was chosen by the project owner over three ways of keeping MinIO._
+
+MinIO withdrew its images from every public registry this project could pull from — Docker Hub first, then `quay.io/minio/*` (anonymous pulls now return 401) — and archived `github.com/minio/minio` (last release `RELEASE.2025-10-15T17-29-55Z`). Task 18's first CI run failed on exactly that, in both the Go integration job and `deploy-smoke`. The remaining MinIO sources were a frozen Bitnami legacy image, a `latest`-only Chainguard image pinnable by digest, or building the archived source ourselves; each keeps the name while losing the maintenance.
+
+SeaweedFS (`chrislusf/seaweedfs:4.57`) was verified against what this phase needs from its object store before the switch: SigV4 PUTs from `minio-go` carrying `Content-Type` and `Cache-Control`, path-style anonymous GETs that return both headers unchanged, CORS on GET and preflight, anonymous writes and listing refused, and a `/healthz` for probes. Anonymous read is declared in a static S3 identity file rather than applied by a client after startup. A PUT into a missing bucket is refused, so bucket creation stays a configuration step (an init Job, as before) — now run with `weed shell` from the same image, so `mc` is gone.
+
+Consequences: wherever the spec says MinIO, read "the S3 origin, SeaweedFS". `minio-go` stays as the client, since it is a generic S3 SDK. `transcoder`'s configuration is named for the protocol, not the product: `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_USE_SSL`, `S3_PUBLIC_BASE_URL`. Host port 9000 and the `dougtv-hls` bucket are unchanged, so every playback URL is too. Garage was the other candidate and was rejected because its anonymous reads are served only by its website endpoint, which selects the bucket by `Host` header and so does not fit path-style URLs on `localhost`.
 
 ---
 

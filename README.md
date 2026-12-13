@@ -39,7 +39,7 @@ flowchart LR
     PG[(Postgres)]
     RD[(Redis)]
     CH[(ClickHouse)]
-    S3[(MinIO)]
+    S3[(SeaweedFS / S3)]
 
     OBS -->|RTMP| ING
     ING -.->|validate key · fail closed| CTRL
@@ -138,7 +138,7 @@ Subjects follow `dougtv.<domain>.<version>.<event>`, across three streams with d
 | Postgres    | `control`                 | System of record, schema per module, no cross-module joins                            |
 | Redis       | `chat`, `ws-gateway`      | Ephemeral only — presence counters, rate limits, session routing. Never authoritative |
 | ClickHouse  | `analytics/ingest`        | Append-only analytics, read by the `analytics-api` module                             |
-| MinIO / S3  | `transcoder`, `recording` | HLS segments, recordings, thumbnails                                                  |
+| S3 origin   | `transcoder`, `recording` | HLS segments, recordings, thumbnails                                                  |
 | Meilisearch | `catalog`, via events     | Derived index — never written directly                                                |
 
 ### Synchronous calls declare their failure direction
@@ -255,7 +255,7 @@ docker compose -f infra/compose/docker-compose.infra.yml \
 
 ## Stack
 
-Go 1.26 · NestJS 11 / Node 26 · Python 3.14 / FastAPI · Next.js 15 · pnpm workspaces + Turborepo · protobuf / buf · NATS JetStream · Postgres · Redis · ClickHouse · MinIO · Meilisearch · k3s (k3d locally) · OpenTelemetry · Tempo · Prometheus · Loki · Grafana
+Go 1.26 · NestJS 11 / Node 26 · Python 3.14 / FastAPI · Next.js 15 · pnpm workspaces + Turborepo · protobuf / buf · NATS JetStream · Postgres · Redis · ClickHouse · SeaweedFS (S3) · Meilisearch · k3s (k3d locally) · OpenTelemetry · Tempo · Prometheus · Loki · Grafana
 
 ## Broadcast to it locally
 

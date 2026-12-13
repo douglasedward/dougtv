@@ -31,7 +31,7 @@ visible through tracing, metrics and a load harness.
 2. `ingest` validates the key against `control` over gRPC (fail closed,
    200 ms budget) and opens a stream session.
 3. Frames pass through a bounded pipeline to `transcoder`, which runs one
-   ffmpeg ladder producing three renditions as HLS in MinIO. _(Phase 1b)_
+   ffmpeg ladder producing three renditions as HLS in an S3 origin (SeaweedFS). _(Phase 1b)_
 4. A viewer opens `apps/web`, which plays the stream with hls.js and reports
    measured latency back to `control`. _(Phase 1b)_
 5. Stream lifecycle travels as events on NATS JetStream. _(Phase 2)_
@@ -49,7 +49,7 @@ visible through tracing, metrics and a load harness.
   circuit breaker. **Built (Phase 1a).**
 - Bounded frame pipeline that drops to the next keyframe rather than block
   the read loop. **Built (Phase 1a).**
-- Transcode ladder → HLS → MinIO → browser player, with per-stage latency.
+- Transcode ladder → HLS → S3 origin → browser player, with per-stage latency.
   _(Phase 1b)_
 
 ### Platform

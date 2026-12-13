@@ -171,9 +171,26 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
-- 1b Task 18: CI and the in-cluster smoke run. Workflow changes committed
-  and pushed with the rest of 1b (36 commits had never left this machine);
-  waiting on the first CI run.
+- 1b Task 18: CI and the in-cluster smoke run. Workflow changes pushed
+  with the rest of 1b (36 commits had never left this machine). **First
+  CI run (2026-12-13) failed three jobs, two root causes:**
+  1. `format:check` — four files had drifted from Prettier; `make lint`
+     does not run it, so nothing local caught it. Fixed.
+  2. Go integration **and** `deploy-smoke` — MinIO withdrew its images
+     from `quay.io` too (anonymous pulls: 401; `minio/minio` on GitHub
+     is archived). The `minio`/`minio-init` pods sat in `ErrImagePull`
+     and `make deploy-control` timed out on the MinIO rollout. Replaced
+     by SeaweedFS — **plan deviation 6**. Verified locally before
+     pushing: compose service, healthcheck and idempotent bucket init;
+     the Go integration test against SeaweedFS, now also asserting
+     anonymous GET headers and an anonymous PUT refused (and shown to
+     fail when anonymous read is removed); every kustomization renders.
+     And end to end: control + transcoder + ingest natively against
+     SeaweedFS, `make stream-test` passed — master playlist, all three
+     renditions, every listed segment fetched anonymously, renditions
+     recorded — with zero encoder restarts and no transcoder warnings.
+     Also from that run: the `transcoder` image **built** in CI for the
+     first time, and the proto job passed with the plugins pinned.
 
 ## Next Up
 
@@ -195,7 +212,8 @@ Known gaps from Phase 1a, deliberately **not** closed before 1b (decided
 
 Added 2026-09-18, during 1b Task 11:
 
-- **`transcoder`'s Docker image has never been built or run.** This
+- **`transcoder`'s Docker image has never been run.** _Built for the
+  first time in CI on 2026-12-13; running it is `deploy-smoke`'s job._ This
   machine's Colima VM cannot reach any Google-network IP (`AS15169`) at
   the raw TCP level — confirmed with `nc` against several
   `proxy.golang.org` addresses — while the host and GitHub are both
@@ -216,8 +234,10 @@ Added 2026-12-13, while loading context for 1b Task 18:
   (HTTP 410), so the cause is unknown. The 1a results describe the
   in-cluster path as exercised by CI; in practice it has not yet passed
   there. Task 18's first push inherits this alongside its own unknowns
-  (the never-built `transcoder` image, the MinIO init Job, three x264
-  encodes on a two-core runner).
+  (the `transcoder` image, the S3 origin's init Job, three x264 encodes
+  on a two-core runner). The 2026-12-13 run failed at the same step, but
+  on the MinIO image pull — MinIO was added after August, so the August
+  failure had a different, still unknown cause.
 
 ## Architecture Decisions
 
@@ -234,6 +254,13 @@ Standing decisions are in `architecture.md` and
      number.
   5. The uploader polls every 200 ms rather than using `fsnotify`, because it
      shares the stall watchdog's timer.
+
+- **1b deviation 6, decided 2026-12-13:** the S3 origin is SeaweedFS
+  (`chrislusf/seaweedfs:4.57`), not MinIO, after MinIO's images left every
+  public registry. Chosen over a frozen Bitnami image, a `latest`-only
+  Chainguard image, or building archived MinIO source. `transcoder`'s
+  config is now `S3_*`; host port 9000 and the bucket are unchanged.
+  Full rationale in the plan's deviations section.
 
 ## Session Notes
 

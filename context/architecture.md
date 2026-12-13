@@ -7,19 +7,19 @@ and this file is fixed.
 
 ## Stack
 
-| Layer         | Technology                                              | Role                                                           |
-| ------------- | ------------------------------------------------------- | -------------------------------------------------------------- |
-| Depth tier    | Go 1.26                                                 | Every hot-path service; where the hours go                     |
-| Breadth tier  | NestJS 11 on Node 22, Drizzle                           | `services/control`: one app, ten modules, sole Postgres writer |
-| ML tier       | Python / FastAPI                                        | `services/ml/moderation` only _(Phase 3)_                      |
-| Frontend      | Next.js 15, React 19, Tailwind 3                        | `apps/web`: viewer and broadcaster studio                      |
-| Contracts     | Protobuf + buf v2 (`packages/proto`)                    | Single schema source for gRPC and events                       |
-| Messaging     | NATS JetStream                                          | Event spine _(Phase 2)_                                        |
-| Storage       | Postgres, MinIO, Redis, ClickHouse, Meilisearch         | See Storage Model                                              |
-| Media         | ffmpeg (libx264 + aac), hls.js                          | Transcode ladder and playback _(Phase 1b)_                     |
-| Orchestration | k3d (k3s in Docker) + kustomize; Compose for local deps | k3s, not Swarm. k3s has no macOS build, hence k3d              |
-| Observability | OTel Collector, Prometheus, Tempo, Loki, Grafana (Helm) | Instrumentation is a first-class deliverable                   |
-| Build         | pnpm 9.15.0 workspaces, Turborepo, Make                 | `Makefile` is the entry point                                  |
+| Layer         | Technology                                               | Role                                                           |
+| ------------- | -------------------------------------------------------- | -------------------------------------------------------------- |
+| Depth tier    | Go 1.26                                                  | Every hot-path service; where the hours go                     |
+| Breadth tier  | NestJS 11 on Node 22, Drizzle                            | `services/control`: one app, ten modules, sole Postgres writer |
+| ML tier       | Python / FastAPI                                         | `services/ml/moderation` only _(Phase 3)_                      |
+| Frontend      | Next.js 15, React 19, Tailwind 3                         | `apps/web`: viewer and broadcaster studio                      |
+| Contracts     | Protobuf + buf v2 (`packages/proto`)                     | Single schema source for gRPC and events                       |
+| Messaging     | NATS JetStream                                           | Event spine _(Phase 2)_                                        |
+| Storage       | Postgres, SeaweedFS (S3), Redis, ClickHouse, Meilisearch | See Storage Model                                              |
+| Media         | ffmpeg (libx264 + aac), hls.js                           | Transcode ladder and playback _(Phase 1b)_                     |
+| Orchestration | k3d (k3s in Docker) + kustomize; Compose for local deps  | k3s, not Swarm. k3s has no macOS build, hence k3d              |
+| Observability | OTel Collector, Prometheus, Tempo, Loki, Grafana (Helm)  | Instrumentation is a first-class deliverable                   |
+| Build         | pnpm 9.15.0 workspaces, Turborepo, Make                  | `Makefile` is the entry point                                  |
 
 ## System Boundaries
 
@@ -34,7 +34,7 @@ never scaffolded ahead. A missing directory is deliberate.
 | `services/edge/ingest`                           | RTMP lifecycle, stream-key auth, the bounded frame pipeline              | ✅ 1a            |
 | `services/edge/ws-gateway`                       | 10k viewer connections, backpressure, drain. Instrumentation template    | ✅ 0 (skeleton)  |
 | `services/control`                               | All CRUD, as ten modules; sole Postgres writer; gRPC `StreamService`     | ✅               |
-| `services/media/transcoder`                      | ffmpeg ladder, HLS segmenting, MinIO upload; absorbs `thumbnail`         | ✅ 1b (skeleton) |
+| `services/media/transcoder`                      | ffmpeg ladder, HLS segmenting, S3 upload; absorbs `thumbnail`            | ✅ 1b (skeleton) |
 | `services/realtime/chat`                         | Ordering, rate limits, moderation hop, fanout; absorbs `presence`        | 3                |
 | `services/analytics/ingest`                      | Batching, at-least-once dedup into ClickHouse                            | 4                |
 | `services/ml/moderation`                         | Synchronous classification in the chat hot path                          | 3                |
@@ -59,7 +59,7 @@ re-splitting without a measurement. Today `channel`, `stream-session` and
 | Store       | Writer                            | Holds                                                                                                                    |
 | ----------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Postgres    | `control`                         | System of record. Schema per module, no cross-schema foreign keys (a test fails the build on one), no cross-module joins |
-| MinIO / S3  | `transcoder`, `control.recording` | HLS segments, recordings, thumbnails; read by `apps/web`                                                                 |
+| S3 origin   | `transcoder`, `control.recording` | HLS segments, recordings, thumbnails; read by `apps/web`                                                                 |
 | Redis       | `chat`, `ws-gateway`              | Ephemeral only: presence, rate limits, routing. Never authoritative                                                      |
 | ClickHouse  | `analytics/ingest`                | Append-only analytics; read by the `analytics-api` module                                                                |
 | Meilisearch | `control.catalog`, via events     | Derived index; never written directly                                                                                    |
