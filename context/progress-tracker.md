@@ -4,13 +4,14 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- **Phase 1b: transcode ladder → HLS → MinIO → player.** Not started.
+- **Phase 1b: transcode ladder → HLS → MinIO → player.** In progress —
+  Tasks 1–17 done, Task 18 (CI) underway.
 
 | Phase | Scope                                                   | Exit criterion                                           | Status               |
 | ----- | ------------------------------------------------------- | -------------------------------------------------------- | -------------------- |
 | 0     | Topology collapse, defect fixes, k3d, observability, CI | Go service deploys via CI, traces queryable in Tempo     | ✅ Done (2026-08-19) |
 | 1a    | RTMP ingest + control persistence and gRPC              | Publisher holds a session; bad key refused <200ms        | ✅ Done (2026-08-20) |
-| 1b    | Transcode ladder → HLS → MinIO → player                 | OBS to browser at three renditions, latency measured     | ⬜ Next              |
+| 1b    | Transcode ladder → HLS → MinIO → player                 | OBS to browser at three renditions, latency measured     | 🟨 In progress       |
 | 2     | NATS JetStream spine, envelope, idempotent consumers    | Consumer killed and replayed with zero duplicate effects | ⬜                   |
 | 3     | `ws-gateway` + `chat` under load; moderation hop        | 10k connections, published p99, degradation postmortem   | ⬜                   |
 | 4     | Events → ClickHouse → live dashboard                    | Sub-second viewer graph under 10k simulated viewers      | ⬜                   |
@@ -18,7 +19,7 @@ Update this file after every meaningful implementation change.
 ## Current Goal
 
 - Execute `docs/superpowers/plans/2026-08-20-phase-1b-transcode-and-delivery.md`
-  (21 tasks), starting at Task 1.
+  (21 tasks). Tasks 1–17 are done; Task 18 is next.
 
 ## Completed
 
@@ -170,11 +171,13 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
-- None.
+- 1b Task 18: CI and the in-cluster smoke run. Workflow changes committed
+  and pushed with the rest of 1b (36 commits had never left this machine);
+  waiting on the first CI run.
 
 ## Next Up
 
-- 1b Task 18: CI and the in-cluster smoke run.
+- 1b Task 19: the chaos exercise.
 
 ## Open Questions
 
@@ -203,6 +206,18 @@ Added 2026-09-18, during 1b Task 11:
   ffmpeg version, non-root uid, and image size (the cost of deviation 1,
   meant for the results doc) are all unconfirmed. Retry once the network
   path clears, or from a different network.
+
+Added 2026-12-13, while loading context for 1b Task 18:
+
+- **`deploy-smoke` has never passed with `control` and `ingest` in it.**
+  Its only run since those steps were added (2026-08-21, on
+  `docs: how the Phase 1a measurements were instrumented`) failed at
+  "Deploy control and ingest" with exit code 2. The logs have expired
+  (HTTP 410), so the cause is unknown. The 1a results describe the
+  in-cluster path as exercised by CI; in practice it has not yet passed
+  there. Task 18's first push inherits this alongside its own unknowns
+  (the never-built `transcoder` image, the MinIO init Job, three x264
+  encodes on a two-core runner).
 
 ## Architecture Decisions
 
