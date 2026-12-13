@@ -4,16 +4,19 @@ managed:
   override:
     - file_option: go_package_prefix
       value: github.com/douglasedward/dougtv/packages/proto/gen/go
+# Pinned: an unpinned remote plugin regenerates with whatever version
+# buf.build serves today, and CI's stale-gen check then fails on a
+# header change no .proto caused. Bump deliberately, regenerate, commit.
 plugins:
-  - remote: buf.build/protocolbuffers/go
+  - remote: buf.build/protocolbuffers/go:v1.36.12
     out: gen/go
     opt:
       - paths=source_relative
-  - remote: buf.build/grpc/go
+  - remote: buf.build/grpc/go:v1.6.2
     out: gen/go
     opt:
       - paths=source_relative
-  - remote: buf.build/bufbuild/es
+  - remote: buf.build/bufbuild/es:v2.15.0
     out: gen/ts
     opt:
       - target=ts

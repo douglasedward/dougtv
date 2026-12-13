@@ -61,6 +61,10 @@ fail a clean drain); anything owning user-visible state uses `Add`.
 - Any binary a pnpm script invokes must be a declared dependency. `buf` is
   `@bufbuild/buf` in `packages/proto`; a brew-only `buf` passes locally and
   fails CI.
+- **Remote buf plugins are pinned** in `packages/proto/buf.gen.yaml`. Unpinned,
+  `buf generate` picks up whatever version buf.build serves that day, and CI's
+  stale-`gen/` check fails on a header line no `.proto` change caused. Bump a
+  pin deliberately, regenerate, and commit both together.
 
 ## NestJS (`services/control`)
 
