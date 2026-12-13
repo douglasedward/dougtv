@@ -3,4 +3,11 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - postgres.yaml
-  - minio.yaml
+  - seaweedfs.yaml
+# One identity file for compose, the cluster and the Go integration
+# test, so the anonymous-read rule cannot drift between them.
+configMapGenerator:
+  - name: seaweedfs-s3
+    namespace: dougtv
+    files:
+      - s3.json=seaweedfs-s3.json

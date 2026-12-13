@@ -23,7 +23,7 @@ var (
 	// means some viewer saw an EXT-X-DISCONTINUITY.
 	EncoderRestarts metric.Int64Counter
 
-	// SegmentUploadDuration measures the MinIO PUT. If this dominates
+	// SegmentUploadDuration measures the S3 PUT. If this dominates
 	// the latency breakdown, an origin service becomes justifiable —
 	// with a measurement behind it, which is the point.
 	SegmentUploadDuration metric.Float64Histogram
@@ -63,7 +63,7 @@ func Init() error {
 	}
 	if SegmentUploadDuration, err = meter.Float64Histogram(
 		"segment_upload_duration_seconds",
-		metric.WithDescription("Duration of a segment or playlist PUT to MinIO"),
+		metric.WithDescription("Duration of a segment or playlist PUT to the S3 origin"),
 		metric.WithUnit("s"),
 	); err != nil {
 		return err

@@ -39,7 +39,7 @@ spec:
               containerPort: 8080
           envFrom:
             - secretRef:
-                name: minio-credentials
+                name: s3-credentials
           env:
             - name: PORT
               value: '8080'
@@ -64,7 +64,7 @@ spec:
             # What the browser is told to fetch. The in-cluster service
             # name does not resolve from a laptop, so this is the
             # port-forwarded address in local runs.
-            - name: MINIO_PUBLIC_BASE_URL
+            - name: S3_PUBLIC_BASE_URL
               value: 'http://localhost:9000'
             - name: SERVICE_VERSION
               value: 'dev'

@@ -102,7 +102,7 @@ jobs:
         run: |
           kubectl -n dougtv port-forward svc/ingest 1935:1935 8080:8080 &
           kubectl -n dougtv port-forward svc/postgres 5432:5432 &
-          kubectl -n dougtv port-forward svc/minio 9000:9000 &
+          kubectl -n dougtv port-forward svc/seaweedfs 9000:9000 &
           # Give the forwards time to establish before ffmpeg dials.
           sleep 8
           ./scripts/stream-test.sh
@@ -121,5 +121,6 @@ jobs:
           kubectl -n dougtv logs -l app.kubernetes.io/name=ws-gateway --tail=200 --prefix || true
           kubectl -n dougtv logs -l app.kubernetes.io/name=transcoder --tail=200 --prefix || true
           kubectl -n dougtv logs -l app.kubernetes.io/name=ingest --tail=200 --prefix || true
-          kubectl -n dougtv logs -l app.kubernetes.io/name=minio --tail=100 --prefix || true
+          kubectl -n dougtv logs -l app.kubernetes.io/name=seaweedfs --tail=100 --prefix || true
+          kubectl -n dougtv logs -l app.kubernetes.io/name=seaweedfs-init --tail=50 --prefix || true
           kubectl -n observability logs -l app.kubernetes.io/name=opentelemetry-collector --tail=200 --prefix || true

@@ -1,5 +1,5 @@
 // Command transcoder receives one publisher's frames over gRPC, runs
-// them through an ffmpeg ladder, and publishes HLS to MinIO.
+// them through an ffmpeg ladder, and publishes HLS to the S3 origin.
 //
 // The ordering in run() is load-bearing and matches ingest: telemetry
 // first so later failures are traced, listeners registered last so they
@@ -75,7 +75,7 @@ func run() error {
 		return fmt.Errorf("work dir %q: %w", cfg.WorkDir, err)
 	}
 
-	// 3. Health registry. Readiness deliberately does not check MinIO:
+	// 3. Health registry. Readiness deliberately does not check the S3 origin:
 	//    a blip there must not pull every transcoder pod out of
 	//    rotation while it is mid-encode. Upload failures surface as
 	//    metrics and as a failed session, not as unreadiness.
@@ -84,15 +84,15 @@ func run() error {
 	// 4. gRPC server, registered before HTTP so it drains after it.
 	grpcSrv := grpc.NewServer(grpc.StatsHandler(otelgrpc.NewServerHandler()))
 
-	// 4a. Object store. New() does not contact MinIO, so an
+	// 4a. Object store. New() does not contact the S3 origin, so an
 	//     unreachable bucket does not stop the service from starting —
 	//     it makes uploads fail and sessions end, which is visible.
 	uploader, err := store.New(store.Config{
-		Endpoint:  cfg.MinIOEndpoint,
-		AccessKey: cfg.MinIOAccessKey,
-		SecretKey: cfg.MinIOSecretKey,
-		Bucket:    cfg.MinIOBucket,
-		UseSSL:    cfg.MinIOUseSSL,
+		Endpoint:  cfg.S3Endpoint,
+		AccessKey: cfg.S3AccessKey,
+		SecretKey: cfg.S3SecretKey,
+		Bucket:    cfg.S3Bucket,
+		UseSSL:    cfg.S3UseSSL,
 		Timeout:   cfg.UploadTimeout,
 	})
 	if err != nil {
@@ -114,7 +114,7 @@ func run() error {
 				MaxRestarts:     cfg.MaxRestarts,
 				Uploader:        uploader,
 				PollInterval:    cfg.UploadPollInterval,
-				Bucket:          cfg.MinIOBucket,
+				Bucket:          cfg.S3Bucket,
 				PublicBaseURL:   cfg.PublicBaseURL,
 				Log:             slog.Default(),
 			})

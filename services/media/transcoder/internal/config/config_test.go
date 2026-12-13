@@ -8,8 +8,8 @@ import (
 )
 
 func TestLoadDefaults(t *testing.T) {
-	t.Setenv("MINIO_ACCESS_KEY", "k")
-	t.Setenv("MINIO_SECRET_KEY", "s")
+	t.Setenv("S3_ACCESS_KEY", "k")
+	t.Setenv("S3_SECRET_KEY", "s")
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -33,21 +33,21 @@ func TestLoadDefaults(t *testing.T) {
 	}
 }
 
-func TestMinIOCredentialsAreRequired(t *testing.T) {
-	// transcoder is the only writer to MinIO. Booting without
+func TestS3CredentialsAreRequired(t *testing.T) {
+	// transcoder is the only writer to the S3 origin. Booting without
 	// credentials and discovering it on the first segment turns a
 	// configuration error into a mid-broadcast one.
-	t.Setenv("MINIO_ACCESS_KEY", "")
-	t.Setenv("MINIO_SECRET_KEY", "s")
+	t.Setenv("S3_ACCESS_KEY", "")
+	t.Setenv("S3_SECRET_KEY", "s")
 
 	if _, err := config.Load(); err == nil {
-		t.Fatal("Load() accepted an empty MINIO_ACCESS_KEY")
+		t.Fatal("Load() accepted an empty S3_ACCESS_KEY")
 	}
 }
 
 func TestStallTimeoutMustExceedSegmentDuration(t *testing.T) {
-	t.Setenv("MINIO_ACCESS_KEY", "k")
-	t.Setenv("MINIO_SECRET_KEY", "s")
+	t.Setenv("S3_ACCESS_KEY", "k")
+	t.Setenv("S3_SECRET_KEY", "s")
 	t.Setenv("SEGMENT_DURATION", "4s")
 	t.Setenv("ENCODER_STALL_TIMEOUT", "3s")
 
@@ -59,8 +59,8 @@ func TestStallTimeoutMustExceedSegmentDuration(t *testing.T) {
 }
 
 func TestDrainDelayMustBeBelowShutdownTimeout(t *testing.T) {
-	t.Setenv("MINIO_ACCESS_KEY", "k")
-	t.Setenv("MINIO_SECRET_KEY", "s")
+	t.Setenv("S3_ACCESS_KEY", "k")
+	t.Setenv("S3_SECRET_KEY", "s")
 	t.Setenv("DRAIN_DELAY", "30s")
 	t.Setenv("SHUTDOWN_TIMEOUT", "10s")
 
@@ -70,8 +70,8 @@ func TestDrainDelayMustBeBelowShutdownTimeout(t *testing.T) {
 }
 
 func TestPortsMustDiffer(t *testing.T) {
-	t.Setenv("MINIO_ACCESS_KEY", "k")
-	t.Setenv("MINIO_SECRET_KEY", "s")
+	t.Setenv("S3_ACCESS_KEY", "k")
+	t.Setenv("S3_SECRET_KEY", "s")
 	t.Setenv("PORT", "9090")
 	t.Setenv("GRPC_PORT", "9090")
 

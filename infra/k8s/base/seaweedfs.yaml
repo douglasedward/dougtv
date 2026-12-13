@@ -1,0 +1,165 @@
+# Development S3 origin for the local cluster and CI smoke run: SeaweedFS,
+# which replaced MinIO when MinIO withdrew its images from every public
+# registry (plan deviation 6).
+#
+# Single replica, emptyDir storage, credentials in plain text. Same
+# posture as the development Postgres beside it: this exists so the
+# in-cluster smoke test can exercise the whole delivery path, not to be
+# a durable object store.
+#
+# Who may do what is declared in seaweedfs-s3.json (a ConfigMap, below):
+# `dougtv` writes, `anonymous` may only GET from dougtv-hls. Listing and
+# anonymous writes are refused.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: s3-credentials
+  namespace: dougtv
+type: Opaque
+stringData:
+  S3_ENDPOINT: seaweedfs.dougtv.svc.cluster.local:9000
+  S3_ACCESS_KEY: dougtv
+  S3_SECRET_KEY: dougtv-secret
+  S3_BUCKET: dougtv-hls
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seaweedfs
+  namespace: dougtv
+  labels:
+    app.kubernetes.io/name: seaweedfs
+spec:
+  selector:
+    app.kubernetes.io/name: seaweedfs
+  ports:
+    # 9000 outside, 8333 inside: every playback URL and port-forward
+    # already says 9000, and SeaweedFS's S3 gateway listens on 8333.
+    - name: s3
+      port: 9000
+      targetPort: s3
+    # The init Job's `weed shell` reaches the master here (HTTP, and
+    # gRPC on port+10000) and is then handed the filer's pod address.
+    - name: master
+      port: 9333
+      targetPort: master
+    - name: master-grpc
+      port: 19333
+      targetPort: master-grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seaweedfs
+  namespace: dougtv
+  labels:
+    app.kubernetes.io/name: seaweedfs
+    app.kubernetes.io/part-of: dougtv
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: seaweedfs
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: seaweedfs
+    spec:
+      containers:
+        - name: seaweedfs
+          image: chrislusf/seaweedfs:4.57
+          # Master, volume, filer and S3 gateway in one process. They
+          # find each other by the address in -ip, so it is the pod IP:
+          # the Service name would send in-pod traffic out through the
+          # pod's own ClusterIP, which needs hairpin NAT.
+          args:
+            - server
+            - -dir=/data
+            - -ip=$(POD_IP)
+            - -ip.bind=0.0.0.0
+            - -s3
+            - -s3.config=/etc/seaweedfs/s3.json
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          ports:
+            - name: s3
+              containerPort: 8333
+            - name: master
+              containerPort: 9333
+            - name: master-grpc
+              containerPort: 19333
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: s3-config
+              mountPath: /etc/seaweedfs
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: s3
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: s3
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: s3-config
+          configMap:
+            name: seaweedfs-s3
+---
+# Bucket creation as a Job, for the same reason migrations are a Job:
+# it runs once, and its completion is something a rollout can wait on.
+# A PUT into a missing bucket is refused, so this has to run before
+# transcoder's first upload. `weed shell` errors on an existing bucket,
+# hence the check first.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seaweedfs-init
+  namespace: dougtv
+spec:
+  backoffLimit: 5
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: seaweedfs-init
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: create-bucket
+          image: chrislusf/seaweedfs:4.57
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              master=seaweedfs.dougtv.svc.cluster.local:9333
+              until wget -q -O /dev/null "http://$master/cluster/status"; do
+                echo "waiting for seaweedfs"; sleep 2
+              done
+              if echo s3.bucket.list | weed shell -master="$master" | awk '{print $1}' | grep -qx dougtv-hls; then
+                echo "bucket dougtv-hls already exists"
+              else
+                echo 's3.bucket.create -name dougtv-hls' | weed shell -master="$master"
+              fi
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi

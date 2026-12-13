@@ -1,4 +1,6 @@
-// Package store puts HLS output into MinIO.
+// Package store puts HLS output into an S3-compatible origin (SeaweedFS
+// today; MinIO until it withdrew its images — plan deviation 6). The
+// client is minio-go, which is a generic S3 SDK, not a MinIO binding.
 //
 // transcoder is the only writer to this bucket. Nothing else in the
 // system PUTs to it, and the player only ever GETs.
@@ -42,7 +44,7 @@ type Uploader struct {
 }
 
 // New builds an uploader. It does not contact the server: an
-// unreachable MinIO must not stop the service from starting, for the
+// unreachable S3 origin must not stop the service from starting, for the
 // same reason an unreachable control does not stop ingest.
 func New(cfg Config) (*Uploader, error) {
 	if cfg.Bucket == "" {

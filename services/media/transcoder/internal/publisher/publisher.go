@@ -199,7 +199,7 @@ func (p *Publisher) Uploaded() uint64 { return p.uploaded.Load() }
 // the newest appeared.
 //
 // It counts files, not uploads, on purpose. The encoder watchdog reads
-// this, and a MinIO outage must not be diagnosed as a wedged encoder.
+// this, and an S3 outage must not be diagnosed as a wedged encoder.
 func (p *Publisher) Progress() (int, time.Time) {
 	count, newest, err := ScanSegments(p.opts.Dir)
 	if err != nil {

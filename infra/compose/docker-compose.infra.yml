@@ -40,9 +40,9 @@ services:
     image: clickhouse/clickhouse-server:24-alpine
     ports:
       - '8123:8123'
-      # Host side moved off 9000: MinIO's S3 API claims that port below,
+      # Host side moved off 9000: the S3 origin claims that port below,
       # and every later Phase 1b default hardcodes localhost:9000 for
-      # MinIO. Nothing in the repo talks to ClickHouse yet (Phase 4), so
+      # it. Nothing in the repo talks to ClickHouse yet (Phase 4), so
       # this side is free to move. Container-internal port is unchanged.
       - '9004:9000'
     volumes:
@@ -65,43 +65,51 @@ services:
   # them through Next.js would tax every latency reading, which is the
   # one number this phase exists to publish.
   #
-  # Pulled from quay.io, not Docker Hub: MinIO withdrew minio/minio and
-  # minio/mc from Docker Hub (pull access denied). Same tags, quay.io/minio/*.
-  minio:
-    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
-    command: ['server', '/data', '--console-address', ':9001']
-    environment:
-      MINIO_ROOT_USER: dougtv
-      MINIO_ROOT_PASSWORD: dougtv-secret
-      # The browser fetches segments cross-origin from the Next dev
-      # server. Without this every request fails CORS preflight and the
-      # player reports a network error that looks like a transcoder bug.
-      MINIO_API_CORS_ALLOW_ORIGIN: '*'
+  # SeaweedFS, not MinIO: MinIO withdrew its images from Docker Hub and
+  # then quay.io (plan deviation 6). Host port 9000 is kept so every
+  # playback URL is unchanged; the S3 gateway itself listens on 8333.
+  # CORS is open by default, which the player (a different origin)
+  # needs.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.57
+    command:
+      - server
+      - -dir=/data
+      # Components find each other by this name on the compose network.
+      - -ip=seaweedfs
+      - -ip.bind=0.0.0.0
+      - -s3
+      - -s3.config=/etc/seaweedfs/s3.json
     ports:
-      - '9000:9000'
-      - '9001:9001'
+      - '9000:8333'
     volumes:
-      - minio_data:/data
+      - seaweedfs_data:/data
+      # The same identity file the cluster uses: `dougtv` writes,
+      # `anonymous` may only GET from dougtv-hls.
+      - ../k8s/base/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
     healthcheck:
-      test: ['CMD', 'mc', 'ready', 'local']
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://localhost:8333/healthz']
       interval: 5s
       timeout: 5s
       retries: 10
 
-  # Creates the bucket and opens it for anonymous reads. Runs to
-  # completion and exits; `docker compose up -d` leaves it stopped.
-  minio-init:
-    image: quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z
+  # Creates the bucket. A PUT into a missing bucket is refused, so this
+  # has to run before transcoder's first upload. Runs to completion and
+  # exits; `docker compose up -d` leaves it stopped.
+  seaweedfs-init:
+    image: chrislusf/seaweedfs:4.57
     depends_on:
-      minio:
+      seaweedfs:
         condition: service_healthy
     entrypoint:
       - /bin/sh
       - -c
       - |
-        mc alias set local http://minio:9000 dougtv dougtv-secret &&
-        mc mb --ignore-existing local/dougtv-hls &&
-        mc anonymous set download local/dougtv-hls
+        if echo s3.bucket.list | weed shell -master=seaweedfs:9333 | awk '{print $$1}' | grep -qx dougtv-hls; then
+          echo "bucket dougtv-hls already exists"
+        else
+          echo 's3.bucket.create -name dougtv-hls' | weed shell -master=seaweedfs:9333
+        fi
 
 volumes:
   postgres_data:
@@ -109,4 +117,4 @@ volumes:
   nats_data:
   clickhouse_data:
   meilisearch_data:
-  minio_data:
+  seaweedfs_data:

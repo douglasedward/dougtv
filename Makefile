@@ -73,29 +73,28 @@ run-control: ## Run control natively against local Postgres
 run-ingest: ## Run ingest natively against local control
 	CONTROL_GRPC_ADDR=localhost:50051 go run ./services/edge/ingest/cmd/ingest
 
-run-transcoder: ## Run transcoder natively against local MinIO
+run-transcoder: ## Run transcoder natively against the local S3 origin
 	# PORT=8081: ingest's own health port defaults to 8080 too, and the
 	# two are meant to run side by side natively (spec §8.3's loop).
 	PORT=8081 \
-	MINIO_ENDPOINT=localhost:9000 \
-	MINIO_ACCESS_KEY=dougtv \
-	MINIO_SECRET_KEY=dougtv-secret \
-	MINIO_BUCKET=dougtv-hls \
-	MINIO_PUBLIC_BASE_URL=http://localhost:9000 \
+	S3_ENDPOINT=localhost:9000 \
+	S3_ACCESS_KEY=dougtv \
+	S3_SECRET_KEY=dougtv-secret \
+	S3_BUCKET=dougtv-hls \
+	S3_PUBLIC_BASE_URL=http://localhost:9000 \
 	WORK_DIR=$${TMPDIR:-/tmp}/dougtv-transcode \
 	go run ./services/media/transcoder/cmd/transcoder
 
 deploy-control: ## Build, import and deploy control
 	docker build -f services/control/Dockerfile -t $(REGISTRY)/control:dev .
 	k3d image import $(REGISTRY)/control:dev -c $(CLUSTER)
+	# A completed Job is immutable, so `apply` over it fails rather than
+	# re-running. Delete it first — the same reason control-migrate is.
+	kubectl -n dougtv delete job seaweedfs-init --ignore-not-found
 	kubectl apply -k infra/k8s/base
 	kubectl -n dougtv rollout status deploy/postgres --timeout=120s
-	kubectl -n dougtv rollout status deploy/minio --timeout=120s
-	# A completed Job is immutable, so `apply` over it fails rather than
-	# re-running. Delete and recreate — the same reason control-migrate is.
-	kubectl -n dougtv delete job minio-init --ignore-not-found
-	kubectl apply -f infra/k8s/base/minio.yaml
-	kubectl -n dougtv wait --for=condition=complete job/minio-init --timeout=120s
+	kubectl -n dougtv rollout status deploy/seaweedfs --timeout=120s
+	kubectl -n dougtv wait --for=condition=complete job/seaweedfs-init --timeout=120s
 	# A completed Job is immutable, so `apply` over it fails rather than
 	# re-running the migration. Delete and recreate.
 	kubectl -n dougtv delete job control-migrate --ignore-not-found

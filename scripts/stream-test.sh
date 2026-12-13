@@ -10,7 +10,7 @@
 #   4. the session row is closed, with a reason and its renditions;
 #   5. an invalid key is rejected and creates no row.
 #
-# Assumes control, ingest, transcoder and MinIO are already running.
+# Assumes control, ingest, transcoder and the S3 origin are already running.
 set -euo pipefail
 
 RTMP_URL="${RTMP_URL:-rtmp://localhost:1935/live}"

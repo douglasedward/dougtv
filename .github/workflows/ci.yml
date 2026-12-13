@@ -67,7 +67,7 @@ jobs:
       - run: pnpm --filter @dougtv/control test:int
 
   go-integration:
-    name: Go integration — uploader against real MinIO
+    name: Go integration — uploader against a real S3 origin
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

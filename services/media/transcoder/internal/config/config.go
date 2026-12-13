@@ -51,14 +51,14 @@ type Config struct {
 	UploadPollInterval time.Duration
 	UploadTimeout      time.Duration
 
-	MinIOEndpoint  string
-	MinIOAccessKey string
-	MinIOSecretKey string
-	MinIOBucket    string
-	MinIOUseSSL    bool
+	S3Endpoint  string
+	S3AccessKey string
+	S3SecretKey string
+	S3Bucket    string
+	S3UseSSL    bool
 
 	// PublicBaseURL is what the player is told to fetch from. It
-	// differs from MinIOEndpoint in the cluster, where the service DNS
+	// differs from S3Endpoint in the cluster, where the service DNS
 	// name does not resolve from a laptop.
 	PublicBaseURL string
 }
@@ -159,13 +159,13 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
-	accessKey := envcfg.StringOr("MINIO_ACCESS_KEY", "")
-	secretKey := envcfg.StringOr("MINIO_SECRET_KEY", "")
+	accessKey := envcfg.StringOr("S3_ACCESS_KEY", "")
+	secretKey := envcfg.StringOr("S3_SECRET_KEY", "")
 	if accessKey == "" || secretKey == "" {
-		return Config{}, fmt.Errorf("config: MINIO_ACCESS_KEY and MINIO_SECRET_KEY are required — transcoder is the only writer to the bucket")
+		return Config{}, fmt.Errorf("config: S3_ACCESS_KEY and S3_SECRET_KEY are required — transcoder is the only writer to the bucket")
 	}
 
-	endpoint := envcfg.StringOr("MINIO_ENDPOINT", "localhost:9000")
+	endpoint := envcfg.StringOr("S3_ENDPOINT", "localhost:9000")
 
 	return Config{
 		HTTPPort:           httpPort,
@@ -183,11 +183,11 @@ func Load() (Config, error) {
 		RestartBackoff:     restartBackoff,
 		UploadPollInterval: pollInterval,
 		UploadTimeout:      uploadTimeout,
-		MinIOEndpoint:      endpoint,
-		MinIOAccessKey:     accessKey,
-		MinIOSecretKey:     secretKey,
-		MinIOBucket:        envcfg.StringOr("MINIO_BUCKET", "dougtv-hls"),
-		MinIOUseSSL:        envcfg.StringOr("MINIO_USE_SSL", "false") == "true",
-		PublicBaseURL:      envcfg.StringOr("MINIO_PUBLIC_BASE_URL", "http://"+endpoint),
+		S3Endpoint:         endpoint,
+		S3AccessKey:        accessKey,
+		S3SecretKey:        secretKey,
+		S3Bucket:           envcfg.StringOr("S3_BUCKET", "dougtv-hls"),
+		S3UseSSL:           envcfg.StringOr("S3_USE_SSL", "false") == "true",
+		PublicBaseURL:      envcfg.StringOr("S3_PUBLIC_BASE_URL", "http://"+endpoint),
 	}, nil
 }

@@ -1,0 +1,13 @@
+{
+  "identities": [
+    {
+      "name": "dougtv",
+      "credentials": [{ "accessKey": "dougtv", "secretKey": "dougtv-secret" }],
+      "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+    },
+    {
+      "name": "anonymous",
+      "actions": ["Read:dougtv-hls"]
+    }
+  ]
+}
