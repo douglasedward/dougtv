@@ -20,6 +20,11 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=builder --chown=node:node /out/node_modules ./node_modules
 COPY --from=builder --chown=node:node /out/dist ./dist
+# The SQL migrations, at the path dist/cli/migrate.js resolves
+# (dist/cli/../../drizzle). Without them the control-migrate Job fails
+# with "Can't find meta/_journal.json" on every attempt — which it did,
+# unnoticed, from Phase 1a until 1b Task 18.
+COPY --from=builder --chown=node:node /app/services/control/drizzle ./drizzle
 # Numeric, not `node`: with runAsNonRoot the kubelet must verify the user
 # is non-root before starting the container and cannot resolve a name
 # from the image's /etc/passwd. 1000 is the node user's uid in

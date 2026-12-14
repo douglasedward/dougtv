@@ -121,6 +121,10 @@ jobs:
           kubectl -n dougtv logs -l app.kubernetes.io/name=ws-gateway --tail=200 --prefix || true
           kubectl -n dougtv logs -l app.kubernetes.io/name=transcoder --tail=200 --prefix || true
           kubectl -n dougtv logs -l app.kubernetes.io/name=ingest --tail=200 --prefix || true
+          # Job pods are not caught by the service labels above. Without this
+          # line control-migrate failed from Phase 1a to 1b Task 18 with no
+          # error text in any run.
+          kubectl -n dougtv logs -l app.kubernetes.io/name=control-migrate --tail=50 --prefix || true
           kubectl -n dougtv logs -l app.kubernetes.io/name=seaweedfs --tail=100 --prefix || true
           kubectl -n dougtv logs -l app.kubernetes.io/name=seaweedfs-init --tail=50 --prefix || true
           kubectl -n observability logs -l app.kubernetes.io/name=opentelemetry-collector --tail=200 --prefix || true
