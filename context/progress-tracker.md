@@ -192,6 +192,19 @@ Update this file after every meaningful implementation change.
      Also from that run: the `transcoder` image **built** in CI for the
      first time, and the proto job passed with the plugins pinned.
 
+  **Second run (2026-12-13):** CI fully green, including Go integration
+  against SeaweedFS. `deploy-smoke` got past the S3 origin (rollout and
+  init Job in 3s) and failed at `control-migrate`: **the `control` image
+  never contained `drizzle/`**, so the migrator exits with `Can't find
+meta/_journal.json` on every attempt. Reproduced in the real image
+  locally. This is almost certainly the unexplained August failure too —
+  the migrate Job has never succeeded in a cluster. Integration tests
+  missed it because they run from the source tree. Fixed with one `COPY`
+  in `services/control/Dockerfile`; `deploy-smoke` now also dumps the
+  migrate Job's logs on failure. The local rebuild of the fixed image
+  failed because this Mac's disk filled, which damaged the Colima VM's
+  storage — see Open Questions.
+
 ## Next Up
 
 - 1b Task 19: the chaos exercise.
@@ -238,6 +251,16 @@ Added 2026-12-13, while loading context for 1b Task 18:
   on a two-core runner). The 2026-12-13 run failed at the same step, but
   on the MinIO image pull — MinIO was added after August, so the August
   failure had a different, still unknown cause.
+
+Added 2026-12-13, during 1b Task 18:
+
+- **The Colima VM's data disk was damaged by a full host disk.** With
+  ≈150 MiB free, Colima's sparse disk image could not grow; the VM
+  logged buffer I/O errors and an aborted ext4 journal, and Docker could
+  no longer read image blobs. Host space has since been freed; Colima
+  needs a restart, and if the errors persist the VM disk needs a check
+  or recreating. Until then nothing needing local Docker (`make
+test-int`, compose, image builds) can run here.
 
 ## Architecture Decisions
 
