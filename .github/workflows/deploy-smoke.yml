@@ -88,7 +88,14 @@ jobs:
             --restart=Never --attach --rm --quiet \
             --overrides='{"spec":{"containers":[{"name":"control-seed","image":"k3d-dougtv-registry:5000/control:dev","imagePullPolicy":"IfNotPresent","command":["node","dist/cli/seed.js","smoke","smoke"],"envFrom":[{"secretRef":{"name":"control-database"}}]}]}}' \
             > seed.txt
-          echo "key=$(awk '/key/ {print $3}' seed.txt)" >> "$GITHUB_OUTPUT"
+          # Anchor on the first field: seed also prints "Paste the key into
+          # OBS...", whose third word is "key", and a second line here is an
+          # invalid GITHUB_OUTPUT entry.
+          key=$(awk '$1 == "key" {print $3}' seed.txt)
+          case "$key" in
+            dtv_*) echo "key=$key" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::no stream key in seed output"; cat seed.txt; exit 1 ;;
+          esac
 
       - name: Install ffmpeg and psql
         run: sudo apt-get update && sudo apt-get install -y ffmpeg postgresql-client
