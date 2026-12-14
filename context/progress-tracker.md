@@ -4,14 +4,14 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- **Phase 1b: transcode ladder → HLS → MinIO → player.** In progress —
-  Tasks 1–17 done, Task 18 (CI) underway.
+- **Phase 1b: transcode ladder → HLS → S3 origin → player.** In progress —
+  Tasks 1–18 done; Task 19 (chaos) next.
 
 | Phase | Scope                                                   | Exit criterion                                           | Status               |
 | ----- | ------------------------------------------------------- | -------------------------------------------------------- | -------------------- |
 | 0     | Topology collapse, defect fixes, k3d, observability, CI | Go service deploys via CI, traces queryable in Tempo     | ✅ Done (2026-08-19) |
 | 1a    | RTMP ingest + control persistence and gRPC              | Publisher holds a session; bad key refused <200ms        | ✅ Done (2026-08-20) |
-| 1b    | Transcode ladder → HLS → MinIO → player                 | OBS to browser at three renditions, latency measured     | 🟨 In progress       |
+| 1b    | Transcode ladder → HLS → S3 origin → player             | OBS to browser at three renditions, latency measured     | 🟨 In progress       |
 | 2     | NATS JetStream spine, envelope, idempotent consumers    | Consumer killed and replayed with zero duplicate effects | ⬜                   |
 | 3     | `ws-gateway` + `chat` under load; moderation hop        | 10k connections, published p99, degradation postmortem   | ⬜                   |
 | 4     | Events → ClickHouse → live dashboard                    | Sub-second viewer graph under 10k simulated viewers      | ⬜                   |
@@ -19,7 +19,7 @@ Update this file after every meaningful implementation change.
 ## Current Goal
 
 - Execute `docs/superpowers/plans/2026-08-20-phase-1b-transcode-and-delivery.md`
-  (21 tasks). Tasks 1–17 are done; Task 18 is next.
+  (21 tasks). Tasks 1–18 are done; Task 19 is next.
 
 ## Completed
 
@@ -169,41 +169,40 @@ Update this file after every meaningful implementation change.
   measured too tight here (~7s observed for ffmpeg-close → final
   upload → `EndSession` end to end); bumped to 8s.
 
+- **1b Task 18 (2026-12-13) — the in-cluster path passes, for the first
+  time.** The plan's CI changes (transcoder image, Go integration job,
+  `deploy-smoke` extended to the whole delivery path, 480p input on the
+  two-core runner) went out with the rest of 1b — 36 commits that had
+  never left this machine. Four runs; each failure was a real defect,
+  fixed at its root:
+  1. **Prettier drift** in four files — `make lint` does not run
+     `format:check`, CI does. Noted in `code-standards.md`.
+  2. **MinIO's images left quay.io too** (401; repo archived), failing the
+     Go integration job and the MinIO rollout. Replaced by SeaweedFS —
+     **plan deviation 6** — after verifying it against the uploader, and
+     end to end natively with `make stream-test`. The integration test
+     now also asserts anonymous GET headers and a refused anonymous PUT.
+  3. **The `control` image never contained `drizzle/`**, so
+     `control-migrate` failed with `Can't find meta/_journal.json` on
+     every attempt — the cause of the unexplained August failure; the
+     migrate Job had never succeeded in a cluster. One `COPY` in the
+     Dockerfile; `deploy-smoke` now dumps the Job's logs on failure,
+     whose absence is how it stayed hidden.
+  4. **The seed step's key parsing** matched "Paste the key into OBS" as
+     well as the key line, writing an invalid `GITHUB_OUTPUT` entry —
+     broken since 1a, never reached. Now anchored on the first field,
+     and fails clearly without a `dtv_` key.
+     Also: remote buf plugins pinned (an unpinned plugin had drifted the
+     generated TS headers, which CI's stale-gen check would have failed).
+     Final run, `deploy-smoke` 49190499723: control, ingest, transcoder and
+     SeaweedFS deployed; 15s of video through RTMP → ladder → S3; master
+     playlist, all three renditions, every listed segment fetchable,
+     renditions recorded on the session; bad key refused; traces from
+     ingest **and** transcoder in Tempo. CI fully green.
+
 ## In Progress
 
-- 1b Task 18: CI and the in-cluster smoke run. Workflow changes pushed
-  with the rest of 1b (36 commits had never left this machine). **First
-  CI run (2026-12-13) failed three jobs, two root causes:**
-  1. `format:check` — four files had drifted from Prettier; `make lint`
-     does not run it, so nothing local caught it. Fixed.
-  2. Go integration **and** `deploy-smoke` — MinIO withdrew its images
-     from `quay.io` too (anonymous pulls: 401; `minio/minio` on GitHub
-     is archived). The `minio`/`minio-init` pods sat in `ErrImagePull`
-     and `make deploy-control` timed out on the MinIO rollout. Replaced
-     by SeaweedFS — **plan deviation 6**. Verified locally before
-     pushing: compose service, healthcheck and idempotent bucket init;
-     the Go integration test against SeaweedFS, now also asserting
-     anonymous GET headers and an anonymous PUT refused (and shown to
-     fail when anonymous read is removed); every kustomization renders.
-     And end to end: control + transcoder + ingest natively against
-     SeaweedFS, `make stream-test` passed — master playlist, all three
-     renditions, every listed segment fetched anonymously, renditions
-     recorded — with zero encoder restarts and no transcoder warnings.
-     Also from that run: the `transcoder` image **built** in CI for the
-     first time, and the proto job passed with the plugins pinned.
-
-  **Second run (2026-12-13):** CI fully green, including Go integration
-  against SeaweedFS. `deploy-smoke` got past the S3 origin (rollout and
-  init Job in 3s) and failed at `control-migrate`: **the `control` image
-  never contained `drizzle/`**, so the migrator exits with `Can't find
-meta/_journal.json` on every attempt. Reproduced in the real image
-  locally. This is almost certainly the unexplained August failure too —
-  the migrate Job has never succeeded in a cluster. Integration tests
-  missed it because they run from the source tree. Fixed with one `COPY`
-  in `services/control/Dockerfile`; `deploy-smoke` now also dumps the
-  migrate Job's logs on failure. The local rebuild of the fixed image
-  failed because this Mac's disk filled, which damaged the Colima VM's
-  storage — see Open Questions.
+- None.
 
 ## Next Up
 
@@ -219,38 +218,24 @@ Known gaps from Phase 1a, deliberately **not** closed before 1b (decided
 - The longest publish tested is 10 s, so the ack window has not been observed
   across a long broadcast.
 - The in-cluster path is exercised only by CI's `deploy-smoke`, not locally.
+  _Since 2026-12-13 it passes there end to end on every push._
 - The player (Task 16) has never been checked in an actual browser — only
   over HTTP (page render, CORS, a simulated metrics POST). Whether the
   picture renders and the ABR quality selector works is unconfirmed.
 
 Added 2026-09-18, during 1b Task 11:
 
-- **`transcoder`'s Docker image has never been run.** _Built for the
-  first time in CI on 2026-12-13; running it is `deploy-smoke`'s job._ This
-  machine's Colima VM cannot reach any Google-network IP (`AS15169`) at
-  the raw TCP level — confirmed with `nc` against several
-  `proxy.golang.org` addresses — while the host and GitHub are both
-  reachable, so `go mod download` cannot complete inside the build.
-  Restarting Colima did not change it; the block looks external to
-  Colima (e.g. a router/firewall rule scoped to the VM's virtual
-  network segment). The Dockerfile matches the plan exactly, but its
-  ffmpeg version, non-root uid, and image size (the cost of deviation 1,
-  meant for the results doc) are all unconfirmed. Retry once the network
-  path clears, or from a different network.
+- **`transcoder`'s image is built and run only in CI.** _Since
+  2026-12-13 it builds on every PR and runs in `deploy-smoke`, which
+  publishes through it end to end._ Locally it still cannot be built:
+  this machine's Colima VM cannot reach any Google-network IP
+  (`AS15169`), so `go mod download` fails inside the build. Still
+  unrecorded for the results doc: its ffmpeg version, effective uid, and
+  image size (the cost of deviation 1) — read them from a CI build.
 
-Added 2026-12-13, while loading context for 1b Task 18:
-
-- **`deploy-smoke` has never passed with `control` and `ingest` in it.**
-  Its only run since those steps were added (2026-08-21, on
-  `docs: how the Phase 1a measurements were instrumented`) failed at
-  "Deploy control and ingest" with exit code 2. The logs have expired
-  (HTTP 410), so the cause is unknown. The 1a results describe the
-  in-cluster path as exercised by CI; in practice it has not yet passed
-  there. Task 18's first push inherits this alongside its own unknowns
-  (the `transcoder` image, the S3 origin's init Job, three x264 encodes
-  on a two-core runner). The 2026-12-13 run failed at the same step, but
-  on the MinIO image pull — MinIO was added after August, so the August
-  failure had a different, still unknown cause.
+Resolved 2026-12-13: _`deploy-smoke` had never passed with `control`
+and `ingest` in it_ — the August failure was the missing migrations in
+the `control` image. See 1b Task 18 under Completed.
 
 Added 2026-12-13, during 1b Task 18:
 

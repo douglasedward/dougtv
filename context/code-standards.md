@@ -116,6 +116,10 @@ fail a clean drain); anything owning user-visible state uses `Add`.
 - Numeric `USER 65532:65532` in every image.
 - `control`'s image is built with `pnpm deploy`. Copying its `node_modules`
   ships symlinks into a store the image never receives.
+- `control`'s image copies `drizzle/` to `/app/drizzle`, where
+  `dist/cli/migrate.js` resolves it. Without it the migrate Job fails on
+  every attempt; integration tests cannot catch this, since they run from
+  the source tree.
 - The OTel Collector chart needs `service.enabled: true` in `mode: daemonset`.
 - Tempo's query API is on 3200; 3100 is Loki's.
 - `make deploy` force-restarts because the image tag never changes.
